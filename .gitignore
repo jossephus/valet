@@ -1,0 +1,29 @@
+*.iml
+.gradle
+.DS_Store
+.externalNativeBuild
+.cxx
+local.properties
+.idea/
+.kotlin/
+.plans/
+.zig-cache/
+references/
+
+# Android
+android/app/src/main/jniLibs/
+android/app/key.jks
+# Models are fetched by `make models`, never committed.
+android/app/src/main/assets/models/
+/build
+/captures
+
+# Rust
+zig-src/tinyasr/target/
+
+# Zig
+zig-src/.zig-cache/
+zig-src/zig-out/
+zig-src/.vendor-tmp/
+zig-pkg/
+zig-out/
