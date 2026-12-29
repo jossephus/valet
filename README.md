@@ -27,6 +27,17 @@ android/                  Gradle KTS app, Jetpack Compose
     ui/permission/        mic permission activity for the keyboard
 ```
 
+## Install
+
+Every push to `main` publishes a signed arm64 APK as the rolling
+[**nightly** prerelease](https://github.com/jossephus/valet/releases/tag/nightly):
+open that page on your phone, download `valet-nightly.apk`, and install it
+(allow installs from your browser when asked). Nightlies are signed with the
+same key, so each one installs over the last.
+
+`v*.*.*` tags produce a draft release; the **Branch build** workflow
+(`gh workflow run branch-build.yml --ref <branch>`) builds any branch as a run artifact.
+
 ## Build
 
 ```sh
