@@ -1,0 +1,13 @@
+.{
+    .name = .valet,
+    .version = "0.0.0",
+    .minimum_zig_version = "0.17.0",
+    .dependencies = .{},
+    .fingerprint = 0x3d056a972e74c955,
+    .paths = .{
+        "build.zig",
+        "build.zig.zon",
+        "src",
+        "tinyasr",
+    },
+}

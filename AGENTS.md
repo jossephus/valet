@@ -102,10 +102,11 @@ Inspired by [TigerStyle](https://github.com/tigerbeetle/tigerbeetle/blob/main/do
   Keep the Kotlin `external fun` signatures and the Zig export names in sync; the version script
   only exports `Java_*`.
 - `zig-src/tinyasr/`: staticlib wrapper crate (owns the release profile and toolchain pin).
-  `zig build` runs cargo on it and links `libvalet_tinyasr.a` into `libvalet_jni.so`.
-- `zig-src/vendor/tinyasr/`: vendored upstream sources. Never edit by hand; refresh with
-  `make vendor-tinyasr TINYASR_REV=<commit>`. It is vendored rather than a submodule because
-  upstream commits every language model (~1.4 GB).
+  tinyasr itself is a cargo git dependency pinned to a commit in its `Cargo.toml`; `zig build`
+  runs cargo and links `libvalet_tinyasr.a` into `libvalet_jni.so`. The crates.io release is an
+  older C API, so don't switch to it. The first fetch clones ~2 GB (upstream commits its models).
+- `zig-src/src/bridge/tinyasr.zig`: hand-written externs for tinyasr's C API. When bumping the
+  tinyasr rev, diff its `include/tinyasr.h` and update these plus `api_version`.
 - Models (`am.tzf`, `silero_vad.onnx`, `tinypar.tpar`) are fetched into
   `android/app/src/main/assets/models/` by `make models` and must never be committed.
 - tinyasr objects are not thread-safe: every native call goes through `AsrEngine.dispatcher`.

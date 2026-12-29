@@ -16,9 +16,8 @@ flake.nix, devshell.nix   Nix dev shell: JDK, Android SDK/NDK, Zig 0.17, rustup
 Makefile                  build / models / apk / app / test
 zig-src/
   build.zig               builds tinyasr with cargo, links it into libvalet_jni.so (arm64)
-  src/bridge/             JNI bridge (valet_asr.zig) + version script
-  tinyasr/                staticlib wrapper crate (+ rust-toolchain.toml)
-  vendor/tinyasr/         vendored tinyasr sources (see VENDORED.md)
+  src/bridge/             JNI bridge (valet_asr.zig), tinyasr externs, version script
+  tinyasr/                staticlib wrapper crate; tinyasr is a git dependency pinned by rev
 android/                  Gradle KTS app, Jetpack Compose
   app/src/main/java/com/jossephus/valet/
     service/asr/          NativeAsrBridge, AsrEngine (model + ASR thread), Dictation (mic → tinyasr)
@@ -41,6 +40,9 @@ make test              # JVM unit tests
 Outside Nix, set `ANDROID_NDK_HOME` and, if `cargo` isn't on PATH, point the Makefile at a
 toolchain: `make build RUST_TOOLCHAIN=~/.rustup/toolchains/1.98.1-aarch64-apple-darwin`
 (it needs the `aarch64-linux-android` target installed).
+
+The first build clones tinyasr into `~/.cargo/git` (~2 GB, because upstream commits its
+models); later builds reuse it.
 
 Targets arm64-v8a only, minSdk 26.
 

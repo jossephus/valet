@@ -1,0 +1,4 @@
+[net]
+# Use the system git (honors proxies/credentials; faster than libgit2 for
+# tinyasr, whose repo history carries ~2 GB of committed models).
+git-fetch-with-cli = true

@@ -24,6 +24,5 @@ zig-src/tinyasr/target/
 # Zig
 zig-src/.zig-cache/
 zig-src/zig-out/
-zig-src/.vendor-tmp/
 zig-pkg/
 zig-out/
