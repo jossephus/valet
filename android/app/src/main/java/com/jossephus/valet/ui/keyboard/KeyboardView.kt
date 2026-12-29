@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -27,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
@@ -63,10 +63,11 @@ interface KeyboardActions {
 
 /** Voice-first keyboard: a big 🎤 key and the few keys needed to tidy dictated text. */
 @Composable
-fun KeyboardView(state: KeyboardUiState, actions: KeyboardActions) {
+fun KeyboardView(state: KeyboardUiState, bottomInsetPx: Int, actions: KeyboardActions) {
     val colors = ValetTheme.colors
+    val bottomInset = with(LocalDensity.current) { bottomInsetPx.toDp() }
     Column(
-        modifier = Modifier.fillMaxWidth().background(colors.background).navigationBarsPadding().padding(6.dp),
+        modifier = Modifier.fillMaxWidth().background(colors.background).padding(bottom = bottomInset).padding(6.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         BasicText(

@@ -11,10 +11,13 @@ import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -65,6 +68,7 @@ class ValetInputMethodService :
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var uiState by mutableStateOf(KeyboardUiState())
+    private var bottomInsetPx by mutableIntStateOf(0)
     private var dictation: Dictation? = null
     private var engineStatus: String? = null
     private val composer = DictationComposer(InputConnectionSink())
@@ -90,9 +94,17 @@ class ValetInputMethodService :
             decor.setViewTreeLifecycleOwner(this)
             decor.setViewTreeSavedStateRegistryOwner(this)
             decor.setViewTreeViewModelStoreOwner(this)
+            // The IME window is drawn behind the navigation bar (and its IME
+            // back/switch buttons), but Compose's navigationBars insets read 0
+            // inside it; take the inset from the decor view and pad by it.
+            ViewCompat.setOnApplyWindowInsetsListener(decor) { view, insets ->
+                val bars = insets.getInsets(WindowInsetsCompat.Type.navigationBars() or WindowInsetsCompat.Type.tappableElement())
+                bottomInsetPx = bars.bottom
+                ViewCompat.onApplyWindowInsets(view, insets)
+            }
         }
         return ComposeView(this).apply {
-            setContent { ValetTheme { KeyboardView(uiState, this@ValetInputMethodService) } }
+            setContent { ValetTheme { KeyboardView(uiState, bottomInsetPx, this@ValetInputMethodService) } }
         }
     }
 

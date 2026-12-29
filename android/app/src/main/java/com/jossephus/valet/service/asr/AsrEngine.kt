@@ -68,13 +68,25 @@ object AsrEngine {
             }
         }
 
-    /** Starts recording + recognition. Only one [Dictation] should run at a time. */
+    // Main thread only. The keyboard and the test screen share one mic and one
+    // ASR thread, so a new dictation ends the previous one (which finishes
+    // within a chunk and reports onFinished to its owner) instead of queueing
+    // forever behind it.
+    private var active: Dictation? = null
+
+    /** Starts recording + recognition, stopping any dictation already running. */
     fun startDictation(
         context: Context,
         scope: CoroutineScope,
         options: DictationOptions,
         listener: DictationListener,
-    ): Dictation = Dictation(context.applicationContext, options, listener).also { it.launchIn(scope) }
+    ): Dictation {
+        active?.stop()
+        return Dictation(context.applicationContext, options, listener).also {
+            active = it
+            it.launchIn(scope)
+        }
+    }
 
     internal fun chunkMs(): Int = chunkMs
 

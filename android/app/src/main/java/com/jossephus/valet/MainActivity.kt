@@ -32,7 +32,9 @@ class MainActivity : ComponentActivity() {
                 DictationScreen(
                     viewModel = viewModel,
                     onMic = ::onMic,
-                    onEnableKeyboard = { startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) },
+                    onEnableKeyboard = {
+                        startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    },
                     onPickKeyboard = { getSystemService(InputMethodManager::class.java).showInputMethodPicker() },
                 )
             }

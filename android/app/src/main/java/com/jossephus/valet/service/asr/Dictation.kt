@@ -124,7 +124,8 @@ class Dictation internal constructor(
             compute += pushSeconds
             stats = DictationStats(audio, compute, pushSeconds * 1000)
             val events = AsrEvents.parse(json)
-            if (events.isNotEmpty()) deliver(events, stats)
+            // Deliver every chunk (~3/s), events or not, so live stats keep moving in silence.
+            deliver(events, stats)
             if (options.stopOnEndOfUtterance &&
                 events.any { it is AsrEvent.EndOfUtterance && it.sentenceEnded }
             ) {
