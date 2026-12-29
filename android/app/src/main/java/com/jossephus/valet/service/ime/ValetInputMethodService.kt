@@ -1,0 +1,242 @@
+package com.jossephus.valet.service.ime
+
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.inputmethodservice.InputMethodService
+import android.os.Build
+import android.view.KeyEvent
+import android.view.View
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.ComposeView
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.lifecycle.setViewTreeViewModelStoreOwner
+import androidx.savedstate.SavedStateRegistry
+import androidx.savedstate.SavedStateRegistryController
+import androidx.savedstate.SavedStateRegistryOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import com.jossephus.valet.service.asr.AsrEngine
+import com.jossephus.valet.service.asr.AsrEvent
+import com.jossephus.valet.service.asr.Dictation
+import com.jossephus.valet.service.asr.DictationListener
+import com.jossephus.valet.service.asr.DictationOptions
+import com.jossephus.valet.service.asr.DictationStats
+import com.jossephus.valet.ui.keyboard.KeyboardActions
+import com.jossephus.valet.ui.keyboard.KeyboardUiState
+import com.jossephus.valet.ui.keyboard.KeyboardView
+import com.jossephus.valet.ui.permission.MicPermissionActivity
+import com.jossephus.valet.ui.theme.ValetTheme
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
+
+/**
+ * The Valet keyboard. Hosts a Compose [KeyboardView]; the 🎤 key streams mic
+ * audio through tinyasr and types the result into the focused field.
+ *
+ * InputMethodService isn't a LifecycleOwner, so it provides the owners Compose
+ * expects on the window's decor view itself.
+ */
+class ValetInputMethodService :
+    InputMethodService(),
+    LifecycleOwner,
+    SavedStateRegistryOwner,
+    ViewModelStoreOwner,
+    KeyboardActions {
+    private val lifecycleRegistry = LifecycleRegistry(this)
+    private val savedStateController = SavedStateRegistryController.create(this)
+    override val lifecycle: Lifecycle get() = lifecycleRegistry
+    override val savedStateRegistry: SavedStateRegistry get() = savedStateController.savedStateRegistry
+    override val viewModelStore = ViewModelStore()
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var uiState by mutableStateOf(KeyboardUiState())
+    private var dictation: Dictation? = null
+    private var engineStatus: String? = null
+    private val composer = DictationComposer(InputConnectionSink())
+
+    override fun onCreate() {
+        super.onCreate()
+        savedStateController.performRestore(null)
+        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
+        scope.launch {
+            AsrEngine.state.collectLatest { state ->
+                engineStatus = when (state) {
+                    AsrEngine.State.Loading -> "Loading Amharic model…"
+                    is AsrEngine.State.Failed -> "Model error: ${state.message}"
+                    else -> null
+                }
+                if (dictation == null) uiState = uiState.copy(status = engineStatus)
+            }
+        }
+    }
+
+    override fun onCreateInputView(): View {
+        window.window?.decorView?.let { decor ->
+            decor.setViewTreeLifecycleOwner(this)
+            decor.setViewTreeSavedStateRegistryOwner(this)
+            decor.setViewTreeViewModelStoreOwner(this)
+        }
+        return ComposeView(this).apply {
+            setContent { ValetTheme { KeyboardView(uiState, this@ValetInputMethodService) } }
+        }
+    }
+
+    override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
+        super.onStartInputView(info, restarting)
+        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        uiState = uiState.copy(enterLabel = enterLabel(info))
+        // Warm the model while the user decides what to say.
+        scope.launch { runCatching { AsrEngine.ensureLoaded(this@ValetInputMethodService) } }
+    }
+
+    override fun onFinishInputView(finishingInput: Boolean) {
+        dictation?.stop()
+        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+        super.onFinishInputView(finishingInput)
+    }
+
+    override fun onDestroy() {
+        dictation?.stop()
+        scope.cancel()
+        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
+        viewModelStore.clear()
+        super.onDestroy()
+    }
+
+    // ---- KeyboardActions ----
+
+    override fun onMic() {
+        val current = dictation
+        if (current != null) {
+            current.stop()
+            uiState = uiState.copy(stopping = true)
+            return
+        }
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            // An IME has no Activity to request permissions from.
+            startActivity(Intent(this, MicPermissionActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            uiState = uiState.copy(status = "Allow microphone access, then tap 🎤 again")
+            return
+        }
+        startDictation()
+    }
+
+    override fun onSpace() {
+        currentInputConnection?.commitText(" ", 1)
+    }
+
+    override fun onBackspace() {
+        val ic = currentInputConnection ?: return
+        val selected = ic.getSelectedText(0)
+        if (!selected.isNullOrEmpty()) ic.commitText("", 1) else sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
+    }
+
+    override fun onEnter() {
+        val info = currentInputEditorInfo
+        val action = info?.let { editorAction(it) }
+        if (action != null) currentInputConnection?.performEditorAction(action) else sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
+    }
+
+    override fun onSwitchKeyboard() {
+        val switched = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            switchToNextInputMethod(false)
+        } else {
+            @Suppress("DEPRECATION")
+            inputMethodManager().switchToNextInputMethod(window.window?.attributes?.token, false)
+        }
+        if (!switched) onPickKeyboard()
+    }
+
+    override fun onPickKeyboard() {
+        inputMethodManager().showInputMethodPicker()
+    }
+
+    // ---- Dictation ----
+
+    private fun startDictation() {
+        composer.begin()
+        uiState = uiState.copy(listening = true, stopping = false, status = engineStatus ?: "Listening…")
+        val options = DictationOptions(stopOnEndOfUtterance = true)
+        dictation = AsrEngine.startDictation(this, scope, options, object : DictationListener {
+            override fun onStarted() {
+                uiState = uiState.copy(status = "ያዳምጣል… / Listening…")
+            }
+
+            override fun onEvents(events: List<AsrEvent>, stats: DictationStats) {
+                composer.apply(events)
+                if (!uiState.stopping) {
+                    uiState = uiState.copy(status = "Listening… %.0f× realtime".format(stats.speedup))
+                }
+            }
+
+            override fun onFinished(error: String?) {
+                composer.end()
+                dictation = null
+                uiState = uiState.copy(listening = false, stopping = false, status = error ?: engineStatus)
+            }
+        })
+    }
+
+    private fun inputMethodManager() = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+
+    private fun editorAction(info: EditorInfo): Int? {
+        if (info.imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION != 0) return null
+        val action = info.imeOptions and EditorInfo.IME_MASK_ACTION
+        return action.takeIf { it != EditorInfo.IME_ACTION_NONE && it != EditorInfo.IME_ACTION_UNSPECIFIED }
+    }
+
+    private fun enterLabel(info: EditorInfo): String =
+        when (editorAction(info)) {
+            EditorInfo.IME_ACTION_GO -> "Go"
+            EditorInfo.IME_ACTION_SEARCH -> "🔍"
+            EditorInfo.IME_ACTION_SEND -> "➤"
+            EditorInfo.IME_ACTION_NEXT -> "→"
+            EditorInfo.IME_ACTION_DONE -> "✓"
+            else -> "⏎"
+        }
+
+    private inner class InputConnectionSink : TextSink {
+        override fun textBeforeCursor(length: Int): CharSequence? = currentInputConnection?.getTextBeforeCursor(length, 0)
+
+        override fun setComposing(text: String) {
+            currentInputConnection?.setComposingText(text, 1)
+        }
+
+        override fun commit(text: String) {
+            currentInputConnection?.commitText(text, 1)
+        }
+
+        override fun finishComposing() {
+            currentInputConnection?.finishComposingText()
+        }
+
+        override fun deleteBeforeCursor(length: Int) {
+            currentInputConnection?.deleteSurroundingText(length, 0)
+        }
+
+        override fun batch(block: () -> Unit) {
+            val ic = currentInputConnection ?: return block()
+            ic.beginBatchEdit()
+            try {
+                block()
+            } finally {
+                ic.endBatchEdit()
+            }
+        }
+    }
+}
