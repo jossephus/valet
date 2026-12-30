@@ -1,6 +1,7 @@
 const std = @import("std");
 const builtin = @import("builtin");
 const ndk = @import("src/ndk.zig");
+const Translator = @import("translate_c").Translator;
 
 /// Valet ships arm64-v8a only; API 26 matches the app's minSdk.
 const default_build_targets: []const std.Target.Query = &.{
@@ -74,25 +75,24 @@ fn resolveNdkHome(b: *std.Build, ndk_root: []const u8) []const u8 {
     return ndk_root;
 }
 
-/// Translates jni.h and android/log.h (tinyasr is declared in tinyasr.zig). `@cImport` is gone in Zig 0.17,
-/// and std's TranslateC has no libc-file option, so the NDK headers go in as
-/// system include paths instead.
+/// Translates jni.h and android/log.h (tinyasr is declared in tinyasr.zig).
+/// `@cImport` is gone in Zig 0.17. Like chuchu, this uses the translate_c
+/// package because it takes a libc file: with the NDK sysroot as the libc, the
+/// host's own headers (glibc on Linux CI) never enter the search path.
 fn translateBridgeHeaders(
     b: *std.Build,
     target: std.Build.ResolvedTarget,
     optimize: std.lang.Optimize,
-    include_dir: []const u8,
-    target_include_dir: []const u8,
+    libc_file: std.Build.LazyPath,
 ) *std.Build.Module {
-    const translate = b.addTranslateC(.{
-        .root_source_file = b.path("src/bridge/c.h"),
+    const translator: Translator = .init(b.dependency("translate_c", .{}), .{
+        .c_source_file = b.path("src/bridge/c.h"),
         .target = target,
-        .optimize = optimize,
-        .link_libc = false,
+        .optimize = if (optimize == .safe) .fast else optimize,
+        .libc_file = libc_file,
     });
-    translate.addSystemIncludePath(.{ .cwd_relative = target_include_dir });
-    translate.addSystemIncludePath(.{ .cwd_relative = include_dir });
-    return translate.createModule();
+    translator.mod.optimize = optimize;
+    return translator.mod;
 }
 
 fn buildNativeLibrary(
@@ -136,7 +136,7 @@ fn buildNativeLibrary(
         .unwind_tables = .none,
         .omit_frame_pointer = true,
     });
-    root_module.addImport("c", translateBridgeHeaders(b, target, optimize, include_dir, target_include_dir));
+    root_module.addImport("c", translateBridgeHeaders(b, target, optimize, libc_config));
 
     const lib = b.addLibrary(.{
         .linkage = .dynamic,
