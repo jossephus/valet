@@ -24,6 +24,9 @@ object AsrEngine {
     sealed interface State {
         data object Idle : State
         data object Loading : State
+
+        /** The model files aren't downloaded yet; see [AsrModels]. */
+        data object NeedsModel : State
         data class Ready(val loadMillis: Long, val threads: Int, val chunkMs: Int) : State
         data class Failed(val message: String) : State
     }
@@ -53,7 +56,7 @@ object AsrEngine {
             _state.value = State.Loading
             try {
                 val started = SystemClock.elapsedRealtime()
-                val paths = AsrModels.install(context.applicationContext)
+                val paths = AsrModels.paths(context.applicationContext)
                 val threads = pinToBigCores()
                 models = NativeAsrBridge.nativeLoad(paths.asr.path, paths.vad.path, paths.para?.path, threads)
                 chunkMs = NativeAsrBridge.nativeChunkMs(models)
@@ -61,6 +64,9 @@ object AsrEngine {
                 Log.i(TAG, "tinyasr v${NativeAsrBridge.nativeVersion()} loaded in $elapsed ms, $threads threads")
                 _state.value = State.Ready(elapsed, threads, chunkMs)
                 models
+            } catch (e: ModelsMissingException) {
+                _state.value = State.NeedsModel
+                throw e
             } catch (e: Exception) {
                 Log.e(TAG, "model load failed", e)
                 _state.value = State.Failed(e.message ?: e.toString())

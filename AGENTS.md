@@ -107,6 +107,7 @@ Inspired by [TigerStyle](https://github.com/tigerbeetle/tigerbeetle/blob/main/do
   older C API, so don't switch to it. The first fetch clones ~2 GB (upstream commits its models).
 - `zig-src/src/bridge/tinyasr.zig`: hand-written externs for tinyasr's C API. When bumping the
   tinyasr rev, diff its `include/tinyasr.h` and update these plus `api_version`.
-- Models (`am.tzf`, `silero_vad.onnx`, `tinypar.tpar`) are fetched into
-  `android/app/src/main/assets/models/` by `make models` and must never be committed.
+- Models (`am.tzf`, `silero_vad.onnx`, `tinypar.tpar`) are not in the APK: the app downloads
+  them from Hugging Face on first use (`AsrModels`, pinned to a revision with SHA-256s). When
+  bumping the revision, update the checksums and sizes there. Never commit model files.
 - tinyasr objects are not thread-safe: every native call goes through `AsrEngine.dispatcher`.

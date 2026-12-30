@@ -91,15 +91,6 @@ jobs:
             zig build -Doptimize=ReleaseFast -Dtarget=aarch64-linux-android.26 jni
           '
 
-      # Models are never committed; `make models` fetches them from Hugging Face.
-      - name: cache models
-        uses: actions/cache@v4
-        with:
-          path: android/app/src/main/assets/models
-          key: models-${{ hashFiles('Makefile') }}
-
-      - name: fetch models
-        run: make models
 
       - name: generate release key
         run: |

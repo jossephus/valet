@@ -104,6 +104,7 @@ class ValetInputMethodService :
             AsrEngine.state.collectLatest { state ->
                 engineStatus = when (state) {
                     AsrEngine.State.Loading -> "Loading Amharic model…"
+                    AsrEngine.State.NeedsModel -> "Open Valet to download the voice model"
                     is AsrEngine.State.Failed -> "Model error: ${state.message}"
                     else -> null
                 }
@@ -191,6 +192,12 @@ class ValetInputMethodService :
             current.stop()
             talkPressPending = false
             uiState = uiState.copy(stopping = true)
+            return
+        }
+        if (AsrEngine.state.value == AsrEngine.State.NeedsModel) {
+            // Typing works without it; only dictation waits for the download, which lives in the app.
+            onOpenApp()
+            uiState = uiState.copy(status = "Download the voice model in Valet, then tap again")
             return
         }
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {

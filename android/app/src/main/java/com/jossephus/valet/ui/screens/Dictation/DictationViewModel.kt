@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.jossephus.valet.service.asr.AsrEngine
+import com.jossephus.valet.service.asr.AsrModels
 import com.jossephus.valet.service.asr.AsrEvent
 import com.jossephus.valet.service.asr.AsrText
 import com.jossephus.valet.service.asr.Dictation
@@ -32,13 +33,23 @@ class DictationViewModel(application: Application) : AndroidViewModel(applicatio
     private val _state = MutableStateFlow(DictationUiState())
     val state: StateFlow<DictationUiState> = _state.asStateFlow()
     val engine: StateFlow<AsrEngine.State> = AsrEngine.state
+    val models: StateFlow<AsrModels.State> = AsrModels.state
     private var dictation: Dictation? = null
 
     init {
-        viewModelScope.launch { runCatching { AsrEngine.ensureLoaded(getApplication()) } }
+        viewModelScope.launch {
+            AsrModels.refresh(getApplication())
+            // Load as soon as the files are there: now, or when a download finishes.
+            AsrModels.state.collect { state ->
+                if (state == AsrModels.State.Installed) runCatching { AsrEngine.ensureLoaded(getApplication()) }
+            }
+        }
     }
 
+    fun downloadModels() = AsrModels.download(getApplication())
+
     fun toggle() {
+        if (models.value != AsrModels.State.Installed) return
         val current = dictation
         if (current != null) {
             current.stop()

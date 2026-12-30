@@ -69,11 +69,6 @@ android {
     buildFeatures {
         compose = true
     }
-    androidResources {
-        // Models are copied to filesDir on first run; storing them uncompressed
-        // makes that a plain copy and avoids inflating 40 MB on every install.
-        noCompress += listOf("tzf", "onnx", "tpar")
-    }
     packaging {
         jniLibs {
             useLegacyPackaging = true
@@ -81,14 +76,15 @@ android {
     }
 }
 
-// The native library and models are produced outside Gradle (`make build`,
-// `make models`); fail early with a pointer instead of crashing at runtime.
+// The native library is produced outside Gradle (`make build`); fail early
+// with a pointer instead of crashing at runtime. Models aren't bundled: the
+// app downloads them (AsrModels).
 val checkNativeInputs by tasks.registering {
     val jni = file("src/main/jniLibs/arm64-v8a/libvalet_jni.so")
-    val model = file("src/main/assets/models/am.tzf")
+    val bundledModels = file("src/main/assets/models")
     doLast {
         if (!jni.exists()) throw GradleException("Missing ${jni.path}: run `make build` first")
-        if (!model.exists()) throw GradleException("Missing ${model.path}: run `make models` first")
+        if (bundledModels.exists()) throw GradleException("Remove ${bundledModels.path}: models are downloaded by the app now")
     }
 }
 tasks.named("preBuild") { dependsOn(checkNativeInputs) }

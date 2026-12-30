@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jossephus.valet.R
 import com.jossephus.valet.service.asr.AsrEngine
+import com.jossephus.valet.service.asr.AsrModels
 import com.jossephus.valet.ui.theme.ValetTheme
 import kotlinx.coroutines.delay
 
@@ -69,6 +70,7 @@ fun DictationScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val engine by viewModel.engine.collectAsStateWithLifecycle()
+    val models by viewModel.models.collectAsStateWithLifecycle()
     val keyboard = rememberKeyboardStatus()
     val colors = ValetTheme.colors
     Column(
@@ -87,6 +89,9 @@ fun DictationScreen(
             Box(Modifier.size(8.dp).clip(CircleShape).background(if (engine is AsrEngine.State.Failed) colors.recording else colors.accent))
             Label(engineLine(engine), 13.sp, colors.textMuted)
         }
+        if (models != AsrModels.State.Installed && models != AsrModels.State.Unknown) {
+            ModelCard(models, onDownload = viewModel::downloadModels, modifier = Modifier.padding(top = 20.dp))
+        }
 
         SectionLabel("SET UP", Modifier.padding(top = 32.dp, bottom = 4.dp))
         Step(1, "Enable Valet", "Settings → Keyboards", done = keyboard.enabled, action = "Enable", onAction = onEnableKeyboard)
@@ -97,7 +102,7 @@ fun DictationScreen(
             listening = state.listening,
             stopping = state.stopping,
             stopOnEndOfUtterance = state.stopOnEndOfUtterance,
-            onMic = onMic,
+            onMic = { if (models == AsrModels.State.Installed) onMic() else viewModel.downloadModels() },
             onToggleStop = { viewModel.setStopOnEndOfUtterance(!state.stopOnEndOfUtterance) },
             modifier = Modifier.padding(top = 28.dp),
         )
@@ -160,9 +165,53 @@ private fun engineLine(state: AsrEngine.State): String =
     when (state) {
         AsrEngine.State.Idle -> "Amharic model not loaded yet"
         AsrEngine.State.Loading -> "Loading Amharic model…"
+        AsrEngine.State.NeedsModel -> "Typing works now · voice needs a one-time download"
         is AsrEngine.State.Ready -> "Amharic model ready · ${state.loadMillis} ms · works offline"
         is AsrEngine.State.Failed -> "Model failed: ${state.message}"
     }
+
+/**
+ * The one-time voice model download: size and a button, then progress, then
+ * (on failure) the reason and a retry that resumes where it stopped.
+ */
+@Composable
+private fun ModelCard(state: AsrModels.State, onDownload: () -> Unit, modifier: Modifier) {
+    val colors = ValetTheme.colors
+    val total = AsrModels.DOWNLOAD_BYTES
+    val (done, line) = when (state) {
+        is AsrModels.State.Downloading -> state.done to "${mb(state.done)} of ${mb(total)}"
+        is AsrModels.State.Failed -> state.done to state.message
+        else -> 0L to "${mb(total)} · once, then works offline"
+    }
+    Column(
+        modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(colors.background).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Label("Amharic voice model", 15.sp, colors.text, FontWeight.SemiBold)
+                Label(line, 13.sp, if (state is AsrModels.State.Failed) colors.recording else colors.textMuted)
+            }
+            if (state !is AsrModels.State.Downloading) {
+                Label(
+                    if (state is AsrModels.State.Failed) "Retry" else "Download",
+                    13.sp,
+                    colors.onAccent,
+                    FontWeight.SemiBold,
+                    Modifier.clip(RoundedCornerShape(50)).background(colors.accent).clickable(onClick = onDownload)
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                )
+            }
+        }
+        if (done > 0) {
+            Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(50)).background(colors.keySpecial)) {
+                Box(Modifier.fillMaxWidth(done.toFloat() / total).height(4.dp).clip(RoundedCornerShape(50)).background(colors.accent))
+            }
+        }
+    }
+}
+
+private fun mb(bytes: Long) = "%.0f MB".format(bytes / 1_000_000.0)
 
 /** A setup row: a numbered circle (a check once done), title and hint, and an action until done. */
 @Composable
