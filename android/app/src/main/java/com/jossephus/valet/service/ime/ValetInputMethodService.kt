@@ -104,7 +104,7 @@ class ValetInputMethodService :
             AsrEngine.state.collectLatest { state ->
                 engineStatus = when (state) {
                     AsrEngine.State.Loading -> "Loading Amharic model…"
-                    AsrEngine.State.NeedsModel -> "Open Valet to download the voice model"
+                    AsrEngine.State.NeedsModel -> "Voice needs a one-time download"
                     is AsrEngine.State.Failed -> "Model error: ${state.message}"
                     else -> null
                 }

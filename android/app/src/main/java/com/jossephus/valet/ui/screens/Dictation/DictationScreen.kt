@@ -87,7 +87,7 @@ fun DictationScreen(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Box(Modifier.size(8.dp).clip(CircleShape).background(if (engine is AsrEngine.State.Failed) colors.recording else colors.accent))
-            Label(engineLine(engine), 13.sp, colors.textMuted)
+            Label(engineLine(engine, models), 13.sp, colors.textMuted)
         }
         if (models != AsrModels.State.Installed && models != AsrModels.State.Unknown) {
             ModelCard(models, onDownload = viewModel::downloadModels, modifier = Modifier.padding(top = 20.dp))
@@ -161,9 +161,12 @@ private fun readKeyboardStatus(context: Context): KeyboardStatus {
     return KeyboardStatus(enabled, current.startsWith(context.packageName + "/"))
 }
 
-private fun engineLine(state: AsrEngine.State): String =
+private fun engineLine(state: AsrEngine.State, models: AsrModels.State): String =
     when (state) {
-        AsrEngine.State.Idle -> "Amharic model not loaded yet"
+        // The engine only learns the files are missing when asked to load, so ask the download state.
+        AsrEngine.State.Idle ->
+            if (models == AsrModels.State.Installed || models == AsrModels.State.Unknown) "Amharic model not loaded yet"
+            else "Typing works now · voice needs a one-time download"
         AsrEngine.State.Loading -> "Loading Amharic model…"
         AsrEngine.State.NeedsModel -> "Typing works now · voice needs a one-time download"
         is AsrEngine.State.Ready -> "Amharic model ready · ${state.loadMillis} ms · works offline"
