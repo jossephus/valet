@@ -38,7 +38,9 @@ import com.jossephus.valet.service.asr.Dictation
 import com.jossephus.valet.service.asr.DictationListener
 import com.jossephus.valet.service.asr.DictationOptions
 import com.jossephus.valet.service.asr.DictationStats
+import com.jossephus.valet.ui.keyboard.AmharicLayout
 import com.jossephus.valet.ui.keyboard.KeyboardActions
+import com.jossephus.valet.ui.keyboard.KeyboardLanguage
 import com.jossephus.valet.ui.keyboard.KeyboardUiState
 import com.jossephus.valet.ui.keyboard.KeyboardView
 import com.jossephus.valet.ui.keyboard.ShiftState
@@ -53,9 +55,9 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 /**
- * The Valet keyboard. Hosts a Compose [KeyboardView]: a QWERTY layout plus the
- * Valet logo, which streams mic audio through tinyasr and types the Amharic
- * result into the focused field.
+ * The Valet keyboard. Hosts a Compose [KeyboardView]: English or Amharic keys
+ * (phonetic QWERTY or a syllable picker) plus the Valet logo, which streams
+ * mic audio through tinyasr and types the Amharic result into the focused field.
  *
  * InputMethodService isn't a LifecycleOwner, so it provides the owners Compose
  * expects on the window's decor view itself.
@@ -81,12 +83,23 @@ class ValetInputMethodService :
 
     /** The current dictation was started by a logo press that hasn't been released yet. */
     private var talkPressPending = false
+
+    /** ✕ was tapped: drop whatever the stopping session still delivers. */
+    private var discarding = false
     private var lastShiftTapAt = 0L
+
+    /** Phonetic Amharic: the Latin keystrokes of the word being composed. */
+    private val phonetic = StringBuilder()
+    private val prefs by lazy { getSharedPreferences(PREFS, MODE_PRIVATE) }
 
     override fun onCreate() {
         super.onCreate()
         savedStateController.performRestore(null)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
+        uiState = uiState.copy(
+            language = enumPref(PREF_LANGUAGE, KeyboardLanguage.English),
+            amharicLayout = enumPref(PREF_AMHARIC_LAYOUT, AmharicLayout.Phonetic),
+        )
         scope.launch {
             AsrEngine.state.collectLatest { state ->
                 engineStatus = when (state) {
@@ -148,7 +161,8 @@ class ValetInputMethodService :
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
-        uiState = uiState.copy(enterLabel = enterLabel(info), shift = ShiftState.Off)
+        phonetic.clear()
+        uiState = uiState.copy(enterLabel = enterLabel(info), shift = ShiftState.Off, pendingSyllable = null)
         updateAutoCaps()
         // Warm the model while the user decides what to say.
         scope.launch { runCatching { AsrEngine.ensureLoaded(this@ValetInputMethodService) } }
@@ -156,6 +170,7 @@ class ValetInputMethodService :
 
     override fun onFinishInputView(finishingInput: Boolean) {
         dictation?.stop()
+        finishAmharicComposing()
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
         super.onFinishInputView(finishingInput)
     }
@@ -202,8 +217,42 @@ class ValetInputMethodService :
         }
     }
 
+    /** The user moved the cursor away from the word being composed: keep it as typed. */
+    override fun onUpdateSelection(
+        oldSelStart: Int,
+        oldSelEnd: Int,
+        newSelStart: Int,
+        newSelEnd: Int,
+        candidatesStart: Int,
+        candidatesEnd: Int,
+    ) {
+        super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+        val composingAmharic = phonetic.isNotEmpty() || uiState.pendingSyllable != null
+        if (composingAmharic && (newSelStart != candidatesEnd || newSelEnd != candidatesEnd)) finishAmharicComposing()
+    }
+
+    override fun onCancelDictation() {
+        val current = dictation ?: return
+        discarding = true
+        talkPressPending = false
+        currentInputConnection?.let { ic ->
+            ic.beginBatchEdit()
+            composer.discard()
+            ic.endBatchEdit()
+        }
+        current.stop()
+        uiState = uiState.copy(stopping = true)
+    }
+
     override fun onText(text: String) {
-        currentInputConnection?.commitText(text, 1)
+        val ic = currentInputConnection ?: return
+        if (phoneticActive() && AmharicPhonetic.accepts(text, midWord = phonetic.isNotEmpty())) {
+            phonetic.append(text)
+            ic.setComposingText(AmharicPhonetic.transliterate(phonetic.toString()), 1)
+        } else {
+            finishAmharicComposing()
+            ic.commitText(text, 1)
+        }
         if (uiState.shift == ShiftState.Once) uiState = uiState.copy(shift = ShiftState.Off)
         updateAutoCaps()
     }
@@ -223,19 +272,66 @@ class ValetInputMethodService :
         startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
+    override fun onToggleLanguage() {
+        finishAmharicComposing()
+        val next = if (uiState.amharic) KeyboardLanguage.English else KeyboardLanguage.Amharic
+        prefs.edit().putString(PREF_LANGUAGE, next.name).apply()
+        uiState = uiState.copy(language = next, shift = ShiftState.Off)
+        updateAutoCaps()
+    }
+
+    override fun onToggleAmharicLayout() {
+        finishAmharicComposing()
+        val next = when (uiState.amharicLayout) {
+            AmharicLayout.Phonetic -> AmharicLayout.Syllables
+            AmharicLayout.Syllables -> AmharicLayout.Phonetic
+        }
+        prefs.edit().putString(PREF_AMHARIC_LAYOUT, next.name).apply()
+        // Picking a layout means wanting to type Amharic now.
+        prefs.edit().putString(PREF_LANGUAGE, KeyboardLanguage.Amharic.name).apply()
+        uiState = uiState.copy(amharicLayout = next, language = KeyboardLanguage.Amharic, shift = ShiftState.Off)
+    }
+
+    override fun onSyllableBase(base: Char) {
+        finishAmharicComposing()
+        // Composing, so a form picked next replaces it rather than adding to it.
+        currentInputConnection?.setComposingText(base.toString(), 1)
+        uiState = uiState.copy(pendingSyllable = base)
+    }
+
+    override fun onSyllableForm(form: String) {
+        currentInputConnection?.commitText(form, 1)
+        uiState = uiState.copy(pendingSyllable = null)
+    }
+
     override fun onSpace() {
+        finishAmharicComposing()
         currentInputConnection?.commitText(" ", 1)
         updateAutoCaps()
     }
 
     override fun onBackspace() {
         val ic = currentInputConnection ?: return
+        // Backspace inside a phonetic word removes one keystroke: ሻ (sha) → ሽ (sh).
+        if (phonetic.isNotEmpty()) {
+            phonetic.setLength(phonetic.length - 1)
+            ic.setComposingText(AmharicPhonetic.transliterate(phonetic.toString()), 1)
+            if (phonetic.isEmpty()) ic.finishComposingText()
+            return
+        }
+        if (uiState.pendingSyllable != null) {
+            ic.setComposingText("", 1)
+            ic.finishComposingText()
+            uiState = uiState.copy(pendingSyllable = null)
+            return
+        }
         val selected = ic.getSelectedText(0)
         if (!selected.isNullOrEmpty()) ic.commitText("", 1) else sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
         updateAutoCaps()
     }
 
     override fun onEnter() {
+        finishAmharicComposing()
         val info = currentInputEditorInfo
         val action = info?.let { editorAction(it) }
         if (action != null) currentInputConnection?.performEditorAction(action) else sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
@@ -259,6 +355,8 @@ class ValetInputMethodService :
     // ---- Dictation ----
 
     private fun startDictation() {
+        finishAmharicComposing()
+        discarding = false
         composer.begin()
         uiState = uiState.copy(listening = true, stopping = false, status = engineStatus ?: "Listening…")
         // Off until the press turns out to be a tap; see onTalkRelease.
@@ -269,6 +367,7 @@ class ValetInputMethodService :
             }
 
             override fun onEvents(events: List<AsrEvent>, stats: DictationStats) {
+                if (discarding) return
                 composer.apply(events)
                 if (!uiState.stopping) {
                     uiState = uiState.copy(status = "Listening… %.0f× realtime".format(stats.speedup))
@@ -276,7 +375,8 @@ class ValetInputMethodService :
             }
 
             override fun onFinished(error: String?) {
-                composer.end()
+                if (discarding) composer.discard() else composer.end()
+                discarding = false
                 dictation = null
                 uiState = uiState.copy(listening = false, stopping = false, status = error ?: engineStatus)
             }
@@ -286,10 +386,28 @@ class ValetInputMethodService :
     /** Shift on at the start of a sentence, when the field asks for it. Caps lock is left alone. */
     private fun updateAutoCaps() {
         if (uiState.shift == ShiftState.Locked) return
+        // Ge'ez has no case, and phonetic capitals mean other consonants (T ጠ, S ጸ).
+        if (uiState.amharic) {
+            if (uiState.shift != ShiftState.Off) uiState = uiState.copy(shift = ShiftState.Off)
+            return
+        }
         val info = currentInputEditorInfo ?: return
         val caps = info.inputType != 0 && (currentInputConnection?.getCursorCapsMode(info.inputType) ?: 0) != 0
         uiState = uiState.copy(shift = if (caps) ShiftState.Once else ShiftState.Off)
     }
+
+    private fun phoneticActive() = uiState.amharic && uiState.amharicLayout == AmharicLayout.Phonetic
+
+    /** Keeps whatever Amharic is being composed as typed and resets the composing state. */
+    private fun finishAmharicComposing() {
+        if (phonetic.isEmpty() && uiState.pendingSyllable == null) return
+        currentInputConnection?.finishComposingText()
+        phonetic.clear()
+        uiState = uiState.copy(pendingSyllable = null)
+    }
+
+    private inline fun <reified T : Enum<T>> enumPref(key: String, default: T): T =
+        prefs.getString(key, null)?.let { name -> enumValues<T>().firstOrNull { it.name == name } } ?: default
 
     private fun inputMethodManager() = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
 
@@ -311,6 +429,9 @@ class ValetInputMethodService :
 
     private companion object {
         const val DOUBLE_TAP_MS = 400L
+        const val PREFS = "keyboard"
+        const val PREF_LANGUAGE = "language"
+        const val PREF_AMHARIC_LAYOUT = "amharic_layout"
     }
 
     private inner class InputConnectionSink : TextSink {

@@ -69,4 +69,15 @@ class DictationComposerTest {
         composer.apply(listOf(AsrEvent.Replace(words("X"))))
         assertEquals("ሀ ለ!", editor.text)
     }
+
+    @Test
+    fun discardRemovesOnlyThisSessionsText() {
+        val editor = FakeEditor("ሰላም ")
+        val composer = DictationComposer(editor)
+        composer.begin()
+        composer.apply(listOf(AsrEvent.Commit(listOf(AsrWord("እንዴት")))))
+        composer.apply(listOf(AsrEvent.Partial(words("ነህ"), emptyList())))
+        composer.discard()
+        assertEquals("ሰላም ", editor.visible)
+    }
 }

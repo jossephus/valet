@@ -62,6 +62,22 @@ class DictationComposer(private val sink: TextSink) {
         }
     }
 
+    /**
+     * Removes what this session typed (the ✕ on the listening pill). Committed
+     * text goes only if it is still right before the cursor, so a user who
+     * moved away or edited around it keeps their text.
+     */
+    fun discard() {
+        if (composing.isNotEmpty()) {
+            sink.setComposing("")
+            sink.finishComposing()
+            composing = ""
+        }
+        val ours = committed.toString()
+        if (ours.isNotEmpty() && sink.textBeforeCursor(ours.length)?.toString() == ours) sink.deleteBeforeCursor(ours.length)
+        committed.setLength(0)
+    }
+
     private fun context(): CharSequence = if (committed.isEmpty()) before else committed
 
     private fun commit(text: String) {

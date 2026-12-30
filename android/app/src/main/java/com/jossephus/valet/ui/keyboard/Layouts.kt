@@ -7,6 +7,11 @@ enum class KeyboardPage { Letters, Symbols, MoreSymbols, Emoji, Menu }
 
 enum class ShiftState { Off, Once, Locked }
 
+enum class KeyboardLanguage { English, Amharic }
+
+/** How Amharic is typed: Latin letters transliterated (`selam` → ሰላም), or a consonant then its vowel form. */
+enum class AmharicLayout { Phonetic, Syllables }
+
 internal object Layouts {
     val letters: List<List<CharKey>> =
         listOf(
@@ -29,6 +34,21 @@ internal object Layouts {
             "%©®™✓[]".map { CharKey(it.toString()) },
         )
 
+    /** Ge'ez punctuation replacing the least-used symbols when typing Amharic. */
+    val geezSymbols: List<CharKey> = "፡፤፥፦፧፨".map { CharKey(it.toString()) }
+
+    /**
+     * The syllable picker's consonants, ~30 of them as on fyn ግዕዝ. The
+     * homophones ኀ ሠ ዐ ፀ sit behind long-press on ሀ ሰ አ ጸ to keep rows 11 wide.
+     */
+    val syllables: List<List<CharKey>> =
+        listOf("ሀለሐመረሰሸቀበቨተ", "ቸነኘአከኸወዘዠየደ", "ጀገጠጨጰጸፈፐ").map { row ->
+            row.map { c -> CharKey(c.toString(), SYLLABLE_ALTERNATES[c]?.toString()) }
+        }
+
+    /** Shown above the picker's consonants until one is tapped. */
+    val geezPunctuation: List<String> = "።፡፣፤፥፦፧?!፨".map(Char::toString)
+
     /** A short, fixed set; a full picker with categories and search can come later. */
     val emoji: List<String> =
         (
@@ -38,3 +58,5 @@ internal object Layouts {
                 "👍 👎 👌 ✌️ 🤞 🤟 🤘 👏 🙌 👐 🤲 🙏 💪 👋 🤝 ❤️ 🧡 💛 💚 💙 💜 🖤 🤍 💔 💯 🔥 ✨ 🎉 ⭐ ☕"
             ).split(' ')
 }
+
+private val SYLLABLE_ALTERNATES: Map<Char, Char> = mapOf('ሀ' to 'ኀ', 'ሰ' to 'ሠ', 'አ' to 'ዐ', 'ጸ' to 'ፀ')

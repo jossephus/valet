@@ -99,7 +99,7 @@ internal fun KeySurface(
     val longPressTimeout = LocalViewConfiguration.current.longPressTimeoutMillis
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(6.dp))
+            .clip(RoundedCornerShape(7.dp))
             .background(if (pressed) pressedColor else color)
             .pointerInput(repeat) {
                 awaitEachGesture {

@@ -14,6 +14,8 @@ data class ValetColors(
     val text: Color,
     val textMuted: Color,
     val accent: Color,
+    /** A pale wash of [accent]: pressed keys, chips, avatars. */
+    val accentTint: Color,
     val onAccent: Color,
     val recording: Color,
 )
@@ -27,23 +29,26 @@ val DarkValetColors =
         keySpecial = Color(0xFF3C4049),
         text = Color(0xFFECEFF4),
         textMuted = Color(0xFF8C93A1),
-        accent = Color(0xFF3FA86B),
+        accent = Color(0xFF4FA374),
+        accentTint = Color(0xFF233A2D),
         onAccent = Color(0xFFFFFFFF),
         recording = Color(0xFFE5484D),
     )
 
+/** "Alpine": snow keys on a frost tray, one evergreen accent (see the Wereket board). */
 val LightValetColors =
     ValetColors(
-        background = Color(0xFFE4E6EA),
+        background = Color(0xFFEEF1EF),
         surface = Color(0xFFFFFFFF),
         key = Color(0xFFFFFFFF),
-        keyPressed = Color(0xFFC4C9D1),
-        keySpecial = Color(0xFFCDD1D8),
-        text = Color(0xFF1B1F24),
-        textMuted = Color(0xFF6B7280),
-        accent = Color(0xFF2E8B57),
+        keyPressed = Color(0xFFCFE0D5),
+        keySpecial = Color(0xFFDCE2DE),
+        text = Color(0xFF14181B),
+        textMuted = Color(0xFF5D666E),
+        accent = Color(0xFF1E5B3A),
+        accentTint = Color(0xFFE3EEE7),
         onAccent = Color(0xFFFFFFFF),
-        recording = Color(0xFFD93036),
+        recording = Color(0xFFD4343A),
     )
 
 val LocalValetColors = staticCompositionLocalOf { DarkValetColors }
