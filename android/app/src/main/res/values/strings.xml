@@ -1,5 +1,5 @@
 <resources>
     <string name="app_name">Valet</string>
     <string name="ime_name">Valet voice keyboard</string>
-    <string name="subtype_amharic">Amharic (voice)</string>
+    <string name="subtype_label">English + Amharic voice</string>
 </resources>

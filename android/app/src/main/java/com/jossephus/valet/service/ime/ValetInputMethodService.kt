@@ -6,8 +6,11 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.inputmethodservice.InputMethodService
 import android.os.Build
+import android.os.SystemClock
 import android.view.KeyEvent
+import android.util.DisplayMetrics
 import android.view.View
+import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import androidx.compose.runtime.getValue
@@ -38,6 +41,8 @@ import com.jossephus.valet.service.asr.DictationStats
 import com.jossephus.valet.ui.keyboard.KeyboardActions
 import com.jossephus.valet.ui.keyboard.KeyboardUiState
 import com.jossephus.valet.ui.keyboard.KeyboardView
+import com.jossephus.valet.ui.keyboard.ShiftState
+import com.jossephus.valet.MainActivity
 import com.jossephus.valet.ui.permission.MicPermissionActivity
 import com.jossephus.valet.ui.theme.ValetTheme
 import kotlinx.coroutines.CoroutineScope
@@ -48,8 +53,9 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 /**
- * The Valet keyboard. Hosts a Compose [KeyboardView]; the 🎤 key streams mic
- * audio through tinyasr and types the result into the focused field.
+ * The Valet keyboard. Hosts a Compose [KeyboardView]: a QWERTY layout plus the
+ * Valet logo, which streams mic audio through tinyasr and types the Amharic
+ * result into the focused field.
  *
  * InputMethodService isn't a LifecycleOwner, so it provides the owners Compose
  * expects on the window's decor view itself.
@@ -73,6 +79,10 @@ class ValetInputMethodService :
     private var engineStatus: String? = null
     private val composer = DictationComposer(InputConnectionSink())
 
+    /** The current dictation was started by a logo press that hasn't been released yet. */
+    private var talkPressPending = false
+    private var lastShiftTapAt = 0L
+
     override fun onCreate() {
         super.onCreate()
         savedStateController.performRestore(null)
@@ -94,24 +104,52 @@ class ValetInputMethodService :
             decor.setViewTreeLifecycleOwner(this)
             decor.setViewTreeSavedStateRegistryOwner(this)
             decor.setViewTreeViewModelStoreOwner(this)
-            // The IME window is drawn behind the navigation bar (and its IME
-            // back/switch buttons), but Compose's navigationBars insets read 0
-            // inside it; take the inset from the decor view and pad by it.
+            // On some devices (Pixel) the keyboard is laid out behind the
+            // navigation bar and its IME back/switch buttons; on others
+            // (Samsung) the IME frame already lifts it above the bar. Compose's
+            // navigationBars insets read 0 inside an IME either way, so pad by
+            // however much of the bar the keyboard view actually overlaps.
             ViewCompat.setOnApplyWindowInsetsListener(decor) { view, insets ->
                 val bars = insets.getInsets(WindowInsetsCompat.Type.navigationBars() or WindowInsetsCompat.Type.tappableElement())
-                bottomInsetPx = bars.bottom
+                navBarPx = bars.bottom
+                inputView?.let(::updateBottomInset)
                 ViewCompat.onApplyWindowInsets(view, insets)
             }
         }
         return ComposeView(this).apply {
+            inputView = this
+            // The view's bottom edge is where its parent puts it, so it doesn't move with our own padding.
+            addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ -> updateBottomInset(view) }
             setContent { ValetTheme { KeyboardView(uiState, bottomInsetPx, this@ValetInputMethodService) } }
         }
     }
 
+    private var navBarPx = 0
+    private var inputView: View? = null
+
+    private fun updateBottomInset(view: View) {
+        if (view.height == 0) return
+        val location = IntArray(2)
+        view.getLocationOnScreen(location)
+        val windowBottom = location[1] + view.height
+        val overlap = windowBottom - (screenHeightPx() - navBarPx)
+        val inset = overlap.coerceIn(0, navBarPx)
+        if (inset != bottomInsetPx) bottomInsetPx = inset
+    }
+
+    private fun screenHeightPx(): Int =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            getSystemService(WindowManager::class.java).maximumWindowMetrics.bounds.height()
+        } else {
+            @Suppress("DEPRECATION")
+            DisplayMetrics().also { (getSystemService(Context.WINDOW_SERVICE) as WindowManager).defaultDisplay.getRealMetrics(it) }.heightPixels
+        }
+
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
-        uiState = uiState.copy(enterLabel = enterLabel(info))
+        uiState = uiState.copy(enterLabel = enterLabel(info), shift = ShiftState.Off)
+        updateAutoCaps()
         // Warm the model while the user decides what to say.
         scope.launch { runCatching { AsrEngine.ensureLoaded(this@ValetInputMethodService) } }
     }
@@ -132,36 +170,76 @@ class ValetInputMethodService :
 
     // ---- KeyboardActions ----
 
-    override fun onMic() {
+    override fun onTalkPress() {
         val current = dictation
         if (current != null) {
             current.stop()
+            talkPressPending = false
             uiState = uiState.copy(stopping = true)
             return
         }
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             // An IME has no Activity to request permissions from.
             startActivity(Intent(this, MicPermissionActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            uiState = uiState.copy(status = "Allow microphone access, then tap 🎤 again")
+            uiState = uiState.copy(status = "Allow microphone access, then tap Valet again")
             return
         }
         startDictation()
+        talkPressPending = true
+    }
+
+    override fun onTalkRelease(held: Boolean) {
+        if (!talkPressPending) return
+        talkPressPending = false
+        val current = dictation ?: return
+        // Holding is push-to-talk: letting go ends it. A tap keeps listening
+        // until the sentence ends (or the next tap).
+        if (held) {
+            current.stop()
+            uiState = uiState.copy(stopping = true)
+        } else {
+            current.stopOnEndOfUtterance = true
+        }
+    }
+
+    override fun onText(text: String) {
+        currentInputConnection?.commitText(text, 1)
+        if (uiState.shift == ShiftState.Once) uiState = uiState.copy(shift = ShiftState.Off)
+        updateAutoCaps()
+    }
+
+    override fun onShift() {
+        val now = SystemClock.uptimeMillis()
+        val next = when (uiState.shift) {
+            ShiftState.Off -> ShiftState.Once
+            ShiftState.Once -> if (now - lastShiftTapAt < DOUBLE_TAP_MS) ShiftState.Locked else ShiftState.Off
+            ShiftState.Locked -> ShiftState.Off
+        }
+        lastShiftTapAt = now
+        uiState = uiState.copy(shift = next)
+    }
+
+    override fun onOpenApp() {
+        startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
     override fun onSpace() {
         currentInputConnection?.commitText(" ", 1)
+        updateAutoCaps()
     }
 
     override fun onBackspace() {
         val ic = currentInputConnection ?: return
         val selected = ic.getSelectedText(0)
         if (!selected.isNullOrEmpty()) ic.commitText("", 1) else sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
+        updateAutoCaps()
     }
 
     override fun onEnter() {
         val info = currentInputEditorInfo
         val action = info?.let { editorAction(it) }
         if (action != null) currentInputConnection?.performEditorAction(action) else sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
+        updateAutoCaps()
     }
 
     override fun onSwitchKeyboard() {
@@ -183,7 +261,8 @@ class ValetInputMethodService :
     private fun startDictation() {
         composer.begin()
         uiState = uiState.copy(listening = true, stopping = false, status = engineStatus ?: "Listening…")
-        val options = DictationOptions(stopOnEndOfUtterance = true)
+        // Off until the press turns out to be a tap; see onTalkRelease.
+        val options = DictationOptions(stopOnEndOfUtterance = false)
         dictation = AsrEngine.startDictation(this, scope, options, object : DictationListener {
             override fun onStarted() {
                 uiState = uiState.copy(status = "ያዳምጣል… / Listening…")
@@ -204,6 +283,14 @@ class ValetInputMethodService :
         })
     }
 
+    /** Shift on at the start of a sentence, when the field asks for it. Caps lock is left alone. */
+    private fun updateAutoCaps() {
+        if (uiState.shift == ShiftState.Locked) return
+        val info = currentInputEditorInfo ?: return
+        val caps = info.inputType != 0 && (currentInputConnection?.getCursorCapsMode(info.inputType) ?: 0) != 0
+        uiState = uiState.copy(shift = if (caps) ShiftState.Once else ShiftState.Off)
+    }
+
     private fun inputMethodManager() = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
 
     private fun editorAction(info: EditorInfo): Int? {
@@ -219,8 +306,12 @@ class ValetInputMethodService :
             EditorInfo.IME_ACTION_SEND -> "➤"
             EditorInfo.IME_ACTION_NEXT -> "→"
             EditorInfo.IME_ACTION_DONE -> "✓"
-            else -> "⏎"
+            else -> "↵"
         }
+
+    private companion object {
+        const val DOUBLE_TAP_MS = 400L
+    }
 
     private inner class InputConnectionSink : TextSink {
         override fun textBeforeCursor(length: Int): CharSequence? = currentInputConnection?.getTextBeforeCursor(length, 0)

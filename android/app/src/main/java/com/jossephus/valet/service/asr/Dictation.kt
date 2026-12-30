@@ -62,6 +62,12 @@ class Dictation internal constructor(
 
     val isStopping: Boolean get() = stopRequested.get()
 
+    /**
+     * Starts as [DictationOptions.stopOnEndOfUtterance]; the keyboard turns it on
+     * mid-recording when a press on the logo turns out to be a tap, not a hold.
+     */
+    @Volatile var stopOnEndOfUtterance: Boolean = options.stopOnEndOfUtterance
+
     /** Asks the recording to end; final events and [DictationListener.onFinished] follow. */
     fun stop() {
         stopRequested.set(true)
@@ -126,7 +132,7 @@ class Dictation internal constructor(
             val events = AsrEvents.parse(json)
             // Deliver every chunk (~3/s), events or not, so live stats keep moving in silence.
             deliver(events, stats)
-            if (options.stopOnEndOfUtterance &&
+            if (stopOnEndOfUtterance &&
                 events.any { it is AsrEvent.EndOfUtterance && it.sentenceEnded }
             ) {
                 stopRequested.set(true)

@@ -61,8 +61,10 @@ Targets arm64-v8a only, minSdk 26.
 
 1. Open Valet and tap **Enable Valet**, then turn on "Valet voice keyboard".
 2. Tap **Switch to Valet** (or use the keyboard switcher in any app).
-3. Tap 🎤. The first time, Valet asks for microphone access in a small dialog.
-   Dictation stops when the end-of-turn detector says the sentence ended, or on a second tap.
+3. The keyboard is a regular QWERTY layout with the Valet logo at the top right:
+   - **Tap the logo** to dictate Amharic; it stops when the sentence ends, or on a second tap.
+   - **Hold the logo** to talk, and let go to stop.
+   The first time, Valet asks for microphone access in a small dialog.
 
-The 🌐 key switches to your next keyboard (long-press: pick one), so you can keep a regular
-keyboard for typing.
+Long-press a top-row letter for its number, long-press space to pick another keyboard, and
+**Valet menu** has "Next keyboard", "Choose keyboard" and "Open Valet".

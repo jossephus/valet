@@ -20,11 +20,11 @@ data class ValetColors(
 
 val DarkValetColors =
     ValetColors(
-        background = Color(0xFF14161A),
-        surface = Color(0xFF1E2127),
-        key = Color(0xFF2B2F37),
-        keyPressed = Color(0xFF454B57),
-        keySpecial = Color(0xFF22252C),
+        background = Color(0xFF1B1D22),
+        surface = Color(0xFF23262C),
+        key = Color(0xFF2F323A),
+        keyPressed = Color(0xFF4D525D),
+        keySpecial = Color(0xFF3C4049),
         text = Color(0xFFECEFF4),
         textMuted = Color(0xFF8C93A1),
         accent = Color(0xFF3FA86B),
@@ -34,11 +34,11 @@ val DarkValetColors =
 
 val LightValetColors =
     ValetColors(
-        background = Color(0xFFF3F4F6),
+        background = Color(0xFFE4E6EA),
         surface = Color(0xFFFFFFFF),
         key = Color(0xFFFFFFFF),
-        keyPressed = Color(0xFFD5D9E0),
-        keySpecial = Color(0xFFDDE1E7),
+        keyPressed = Color(0xFFC4C9D1),
+        keySpecial = Color(0xFFCDD1D8),
         text = Color(0xFF1B1F24),
         textMuted = Color(0xFF6B7280),
         accent = Color(0xFF2E8B57),
