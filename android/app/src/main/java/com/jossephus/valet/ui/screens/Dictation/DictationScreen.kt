@@ -194,6 +194,10 @@ private fun ModelCard(state: AsrModels.State, onDownload: () -> Unit, modifier: 
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Label("Amharic voice model", 15.sp, colors.text, FontWeight.SemiBold)
                 Label(line, 13.sp, if (state is AsrModels.State.Failed) colors.recording else colors.textMuted)
+                // Say the bytes are kept, so Retry doesn't look like starting over.
+                if (state is AsrModels.State.Failed && done > 0) {
+                    Label("${mb(done)} of ${mb(total)} saved", 13.sp, colors.textMuted)
+                }
             }
             if (state !is AsrModels.State.Downloading) {
                 Label(
