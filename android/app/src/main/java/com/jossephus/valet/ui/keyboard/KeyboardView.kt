@@ -194,7 +194,8 @@ private fun TopBar(state: KeyboardUiState, menuOpen: Boolean, onMenu: () -> Unit
             ListeningPill(state, Modifier.weight(1f))
         } else {
             BasicText(
-                state.status ?: "Hold Valet to talk",
+                // Empty when idle: the logo explains itself, and the bar only speaks up when something needs attention.
+                state.status.orEmpty(),
                 style = TextStyle(color = colors.textMuted, fontSize = 14.sp),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
