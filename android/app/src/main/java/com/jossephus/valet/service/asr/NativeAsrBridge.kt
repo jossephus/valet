@@ -3,7 +3,7 @@ package com.jossephus.valet.service.asr
 import java.io.IOException
 
 /**
- * JNI surface of `libvalet_jni.so` (zig-src/src/bridge/valet_asr.zig).
+ * JNI surface of `libvalet_jni.so` (native/src/bridge/valet_asr.zig).
  *
  * Handles are native pointers. tinyasr objects are not thread-safe, so every
  * call for a given handle must come from the same thread ([AsrEngine] owns it).

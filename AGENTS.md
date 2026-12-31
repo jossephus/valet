@@ -98,14 +98,14 @@ Inspired by [TigerStyle](https://github.com/tigerbeetle/tigerbeetle/blob/main/do
 
 ## Valet layout
 
-- `zig-src/src/bridge/valet_asr.zig`: JNI exports for `com.jossephus.valet.service.asr.NativeAsrBridge`.
+- `native/src/bridge/valet_asr.zig`: JNI exports for `com.jossephus.valet.service.asr.NativeAsrBridge`.
   Keep the Kotlin `external fun` signatures and the Zig export names in sync; the version script
   only exports `Java_*`.
-- `zig-src/tinyasr/`: staticlib wrapper crate (owns the release profile and toolchain pin).
+- `native/tinyasr/`: staticlib wrapper crate (owns the release profile and toolchain pin).
   tinyasr itself is a cargo git dependency pinned to a commit in its `Cargo.toml`; `zig build`
   runs cargo and links `libvalet_tinyasr.a` into `libvalet_jni.so`. The crates.io release is an
   older C API, so don't switch to it. The first fetch clones ~2 GB (upstream commits its models).
-- `zig-src/src/bridge/tinyasr.zig`: hand-written externs for tinyasr's C API. When bumping the
+- `native/src/bridge/tinyasr.zig`: hand-written externs for tinyasr's C API. When bumping the
   tinyasr rev, diff its `include/tinyasr.h` and update these plus `api_version`.
 - Voice models are not in the APK: the app downloads the picked one on first use. The catalog is
   `VoiceModels.kt` (each entry pins URLs, SHA-256s and sizes); `AsrModels` downloads and tracks

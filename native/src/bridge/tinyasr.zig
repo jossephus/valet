@@ -1,7 +1,7 @@
 //! Hand-written declarations of tinyasr's C API (include/tinyasr.h, API version
 //! 10), the subset valet uses. tinyasr comes in as a cargo git dependency, so
 //! its header has no stable path to translate; keep these in sync with the
-//! header at the rev pinned in zig-src/tinyasr/Cargo.toml.
+//! header at the rev pinned in native/tinyasr/Cargo.toml.
 pub const Models = opaque {};
 pub const Session = opaque {};
 

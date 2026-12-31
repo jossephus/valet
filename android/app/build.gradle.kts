@@ -21,7 +21,7 @@ android {
         versionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: (releaseBase * 1_000)
         versionName = System.getenv("VERSION_NAME") ?: "$major.$minor.$patch"
 
-        // libvalet_jni.so is only built for arm64 (see zig-src/build.zig).
+        // libvalet_jni.so is only built for arm64 (see native/build.zig).
         ndk {
             abiFilters += (System.getenv("ANDROID_ABI_FILTERS") ?: "arm64-v8a").split(',').map { it.trim() }
         }

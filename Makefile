@@ -10,7 +10,7 @@ endif
 KT_SRC := android/app/src
 
 build:
-	cd zig-src && zig build -Doptimize=ReleaseFast -Dandroid-ndk="$${ANDROID_NDK_HOME:-$$ANDROID_NDK_ROOT}" jni
+	cd native && zig build -Doptimize=ReleaseFast -Dandroid-ndk="$${ANDROID_NDK_HOME:-$$ANDROID_NDK_ROOT}" jni
 
 apk: build
 	cd android && ./gradlew assembleDebug
@@ -24,7 +24,7 @@ test:
 
 fmt:
 	ktfmt --kotlinlang-style $(shell find $(KT_SRC) -name '*.kt')
-	cd zig-src && zig build fmt
+	cd native && zig build fmt
 
 lint:
 	ktlint --editorconfig=android/.editorconfig "android/app/src/**/*.kt" "android/**/*.gradle.kts"

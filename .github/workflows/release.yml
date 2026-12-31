@@ -59,7 +59,7 @@ jobs:
           path: |
             ~/.cargo/git
             ~/.cargo/registry
-          key: cargo-git-${{ hashFiles('zig-src/tinyasr/Cargo.lock') }}
+          key: cargo-git-${{ hashFiles('native/tinyasr/Cargo.lock') }}
 
       # Zig packages come from codeberg.org, which has outages; keep them between
       # runs so a build only needs Codeberg when build.zig.zon changes.
@@ -67,14 +67,14 @@ jobs:
         uses: actions/cache@v4
         with:
           path: |
-            zig-src/zig-pkg
+            native/zig-pkg
             ~/.cache/zig/p
-          key: zig-pkg-${{ hashFiles('zig-src/build.zig.zon') }}
+          key: zig-pkg-${{ hashFiles('native/build.zig.zon') }}
 
       - name: fetch zig packages
         run: |
           nix develop -c bash -c '
-            cd zig-src
+            cd native
             for attempt in 1 2 3 4 5; do
               zig build --fetch && exit 0
               echo "zig fetch failed (attempt $attempt), retrying in 30 s"
@@ -87,7 +87,7 @@ jobs:
         run: |
           nix develop -c bash -c '
             set -e
-            cd zig-src
+            cd native
             zig build -Doptimize=ReleaseFast -Dtarget=aarch64-linux-android.26 jni
           '
 
