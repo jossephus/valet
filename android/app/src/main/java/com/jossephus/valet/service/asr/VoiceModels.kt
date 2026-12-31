@@ -12,7 +12,11 @@ package com.jossephus.valet.service.asr
 sealed interface VoiceModel {
     /** Stable id, stored in preferences; never rename one that has shipped. */
     val id: String
-    val title: String
+
+    /** Shown in lists: "Amharic", with [engine] ("TinyASR") under it. */
+    val languageName: String
+    val engine: String
+    val title: String get() = "$languageName · $engine"
 
     /** Language code passed to the recognizer. */
     val language: String
@@ -33,12 +37,13 @@ data class ModelFile(val name: String, val url: String, val sha256: String, val 
 /** A model run by tinyasr: a language model plus the shared VAD and punctuation models. */
 data class TinyAsrModel(
     override val id: String,
-    override val title: String,
+    override val languageName: String,
     override val language: String,
     val asr: ModelFile,
     val vad: ModelFile,
     val para: ModelFile?,
 ) : VoiceModel {
+    override val engine = "TinyASR"
     override val license = "MIT"
     override val files = listOfNotNull(asr, vad, para)
 }
@@ -57,7 +62,7 @@ object VoiceModels {
     val TINYASR_AMHARIC =
         TinyAsrModel(
             id = "tinyasr-am",
-            title = "Amharic · TinyASR",
+            languageName = "Amharic",
             language = "am",
             asr = tinyasrFile("am.tzf", "a055c0c0e7b50a5ee20f1a7185f8da096138e3f6f863abac93cb2eae8f4b59e6", 41_182_851, 36_730_123),
             vad = TINYASR_VAD,

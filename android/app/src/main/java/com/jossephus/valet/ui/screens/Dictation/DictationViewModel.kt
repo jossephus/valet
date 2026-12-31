@@ -50,6 +50,8 @@ class DictationViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun downloadModels() = AsrModels.download(getApplication())
 
+    fun selectModel(model: VoiceModel) = AsrModels.select(getApplication(), model)
+
     fun toggle() {
         if (models.value != AsrModels.State.Installed) return
         val current = dictation

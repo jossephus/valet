@@ -1,11 +1,6 @@
 package com.jossephus.valet.ui.screens.Dictation
 
-import android.content.Context
-import android.provider.Settings
-import android.view.inputmethod.InputMethodManager
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,40 +21,43 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.jossephus.valet.R
 import com.jossephus.valet.service.asr.AsrEngine
 import com.jossephus.valet.service.asr.AsrModels
+import com.jossephus.valet.service.asr.VoiceModel
+import com.jossephus.valet.ui.screens.Label
+import com.jossephus.valet.ui.screens.Logo
+import com.jossephus.valet.ui.screens.PillButton
+import com.jossephus.valet.ui.screens.ProgressBar
+import com.jossephus.valet.ui.screens.SectionLabel
+import com.jossephus.valet.ui.screens.fraction
+import com.jossephus.valet.ui.screens.mb
+import com.jossephus.valet.ui.screens.rememberKeyboardStatus
 import com.jossephus.valet.ui.theme.ValetTheme
-import kotlinx.coroutines.delay
 
 /**
- * The app's one screen: keyboard setup, a field to try the keyboard, a live
- * recognition test and its transcript. Laid out as on the Wereket board
- * ("Valet — Amharic keyboard", 01 · Home).
+ * Home, after onboarding: a field to try the keyboard, a live recognition test
+ * and its transcript, and the voice model. Setup only comes back as a banner
+ * when Valet is turned off or another keyboard is picked. Laid out as on the
+ * Wereket board ("Valet — Amharic keyboard", 14 · Home and 15 · needs attention).
  */
 @Composable
 fun DictationScreen(
@@ -67,6 +65,7 @@ fun DictationScreen(
     onMic: () -> Unit,
     onEnableKeyboard: () -> Unit,
     onPickKeyboard: () -> Unit,
+    onChangeModel: () -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val engine by viewModel.engine.collectAsStateWithLifecycle()
@@ -88,16 +87,14 @@ fun DictationScreen(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Box(Modifier.size(8.dp).clip(CircleShape).background(if (engine is AsrEngine.State.Failed) colors.recording else colors.accent))
-            Label(engineLine(engine, models), 13.sp, colors.textMuted)
+            Label(engineLine(engine, models, model), 13.sp, colors.textMuted)
         }
-        if (models != AsrModels.State.Installed && models != AsrModels.State.Unknown) {
-            ModelCard(models, model.downloadBytes, onDownload = viewModel::downloadModels, modifier = Modifier.padding(top = 20.dp))
+        when {
+            !keyboard.enabled -> Attention("Valet is turned off", "Switch it on in keyboard settings", "Turn on", onEnableKeyboard)
+            !keyboard.selected -> Attention("Valet isn’t your keyboard", "Another keyboard was picked", "Switch", onPickKeyboard)
         }
 
-        SectionLabel("SET UP", Modifier.padding(top = 32.dp, bottom = 4.dp))
-        Step(1, "Enable Valet", "Settings → Keyboards", done = keyboard.enabled, action = "Enable", onAction = onEnableKeyboard)
-        Step(2, "Switch to Valet", "Pick it as your keyboard", done = keyboard.selected, action = "Switch", onAction = onPickKeyboard)
-        TryField(Modifier.padding(top = 18.dp))
+        TryField(Modifier.padding(top = 28.dp))
 
         TalkCard(
             listening = state.listening,
@@ -133,126 +130,83 @@ fun DictationScreen(
         }
         state.lastEou?.let { Label("end-of-turn p=%.2f at %.1f s".format(it.p, it.at), 12.sp, colors.textMuted) }
         state.error?.let { Label(it, 13.sp, colors.recording) }
+
+        SectionLabel("VOICE MODEL", Modifier.padding(top = 28.dp, bottom = 10.dp))
+        VoiceModelRow(model, models, onDownload = viewModel::downloadModels, onChange = onChangeModel)
     }
 }
 
-private data class KeyboardStatus(val enabled: Boolean, val selected: Boolean)
+private fun engineLine(state: AsrEngine.State, models: AsrModels.State, model: VoiceModel): String =
+    when {
+        // The engine only learns the files are missing when asked to load, so ask the download state first.
+        models is AsrModels.State.Downloading -> "Typing works now · voice is downloading"
+        state is AsrEngine.State.Ready -> "${model.languageName} model ready · works offline"
+        state is AsrEngine.State.Failed -> "Model failed: ${state.message}"
+        state == AsrEngine.State.Loading -> "Loading ${model.languageName} model…"
+        models == AsrModels.State.Installed || models == AsrModels.State.Unknown -> "${model.languageName} model not loaded yet"
+        else -> "Typing works now · voice needs a one-time download"
+    }
 
-/**
- * Whether Valet is enabled and selected. Re-read every second: the keyboard
- * picker is a dialog over this activity, so there is no resume to hook into.
- */
+/** Shown only while setup is undone: what's wrong and the one button that fixes it. */
 @Composable
-private fun rememberKeyboardStatus(): KeyboardStatus {
-    val context = LocalContext.current
-    var status by remember { mutableStateOf(readKeyboardStatus(context)) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(1000)
-            status = readKeyboardStatus(context)
-        }
-    }
-    return status
-}
-
-private fun readKeyboardStatus(context: Context): KeyboardStatus {
-    val imm = context.getSystemService(InputMethodManager::class.java)
-    val enabled = imm.enabledInputMethodList.any { it.packageName == context.packageName }
-    val current = Settings.Secure.getString(context.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD).orEmpty()
-    return KeyboardStatus(enabled, current.startsWith(context.packageName + "/"))
-}
-
-private fun engineLine(state: AsrEngine.State, models: AsrModels.State): String =
-    when (state) {
-        // The engine only learns the files are missing when asked to load, so ask the download state.
-        AsrEngine.State.Idle ->
-            if (models == AsrModels.State.Installed || models == AsrModels.State.Unknown) "Amharic model not loaded yet"
-            else "Typing works now · voice needs a one-time download"
-        AsrEngine.State.Loading -> "Loading Amharic model…"
-        AsrEngine.State.NeedsModel -> "Typing works now · voice needs a one-time download"
-        is AsrEngine.State.Ready -> "Amharic model ready · ${state.loadMillis} ms · works offline"
-        is AsrEngine.State.Failed -> "Model failed: ${state.message}"
-    }
-
-/**
- * The one-time voice model download: size and a button, then progress, then
- * (on failure) the reason and a retry that resumes where it stopped.
- */
-@Composable
-private fun ModelCard(state: AsrModels.State, total: Long, onDownload: () -> Unit, modifier: Modifier) {
+private fun Attention(title: String, hint: String, action: String, onAction: () -> Unit) {
     val colors = ValetTheme.colors
-    val (done, line) = when (state) {
-        is AsrModels.State.Downloading -> state.done to "${mb(state.done)} of ${mb(total)}"
-        is AsrModels.State.Failed -> state.done to state.message
-        else -> 0L to "${mb(total)} · once, then works offline"
+    Row(
+        modifier = Modifier.padding(top = 20.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(colors.accentTint)
+            .padding(start = 18.dp, end = 14.dp, top = 14.dp, bottom = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Label(title, 15.sp, colors.text, FontWeight.SemiBold)
+            Label(hint, 13.sp, colors.textMuted)
+        }
+        PillButton(action, onAction)
     }
+}
+
+/**
+ * The picked model and its download: size once installed, progress while
+ * downloading, and on failure the reason and a Retry that resumes.
+ */
+@Composable
+private fun VoiceModelRow(model: VoiceModel, state: AsrModels.State, onDownload: () -> Unit, onChange: () -> Unit) {
+    val colors = ValetTheme.colors
+    val total = model.downloadBytes
     Column(
-        modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(colors.background).padding(16.dp),
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(colors.background).padding(horizontal = 18.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Label("Amharic voice model", 15.sp, colors.text, FontWeight.SemiBold)
-                Label(line, 13.sp, if (state is AsrModels.State.Failed) colors.recording else colors.textMuted)
-                // Say the bytes are kept, so Retry doesn't look like starting over.
-                if (state is AsrModels.State.Failed && done > 0) {
-                    Label("${mb(done)} of ${mb(total)} saved", 13.sp, colors.textMuted)
+                Label(model.title, 15.sp, colors.text, FontWeight.SemiBold)
+                when (state) {
+                    AsrModels.State.Installed -> Label("${mb(total)} · works offline", 13.sp, colors.textMuted)
+                    is AsrModels.State.Downloading -> Label("Downloading · ${mb(state.done)} of ${mb(total)}", 13.sp, colors.textMuted)
+                    is AsrModels.State.Failed -> {
+                        Label(state.message, 13.sp, colors.recording)
+                        // Say the bytes are kept, so Retry doesn't look like starting over.
+                        if (state.done > 0) Label("${mb(state.done)} of ${mb(total)} saved", 13.sp, colors.textMuted)
+                    }
+                    else -> Label("${mb(total)} · not downloaded yet", 13.sp, colors.textMuted)
                 }
             }
-            if (state !is AsrModels.State.Downloading) {
-                Label(
-                    if (state is AsrModels.State.Failed) "Retry" else "Download",
-                    13.sp,
-                    colors.onAccent,
-                    FontWeight.SemiBold,
-                    Modifier.clip(RoundedCornerShape(50)).background(colors.accent).clickable(onClick = onDownload)
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
-                )
+            when (state) {
+                AsrModels.State.Missing -> PillButton("Download", onDownload)
+                is AsrModels.State.Failed -> PillButton("Retry", onDownload)
+                else -> Row(
+                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onChange).padding(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Label("Change ›", 13.sp, colors.accent, FontWeight.SemiBold)
+                }
             }
         }
-        if (done > 0) {
-            Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(50)).background(colors.keySpecial)) {
-                Box(Modifier.fillMaxWidth(done.toFloat() / total).height(4.dp).clip(RoundedCornerShape(50)).background(colors.accent))
-            }
+        when (state) {
+            is AsrModels.State.Downloading -> ProgressBar(state.fraction())
+            is AsrModels.State.Failed -> if (state.done > 0) ProgressBar(state.done.toFloat() / total)
+            else -> Unit
         }
-    }
-}
-
-private fun mb(bytes: Long) = "%.0f MB".format(bytes / 1_000_000.0)
-
-/** A setup row: a numbered circle (a check once done), title and hint, and an action until done. */
-@Composable
-private fun Step(number: Int, title: String, hint: String, done: Boolean, action: String, onAction: () -> Unit) {
-    val colors = ValetTheme.colors
-    Column {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            val circle = Modifier.size(28.dp).clip(CircleShape)
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = if (done) circle.background(colors.accent) else circle.border(1.5.dp, colors.text, CircleShape),
-            ) {
-                Label(if (done) "✓" else number.toString(), 13.sp, if (done) colors.onAccent else colors.text, FontWeight.Bold)
-            }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Label(title, 15.sp, colors.text, FontWeight.SemiBold)
-                Label(hint, 13.sp, colors.textMuted)
-            }
-            if (!done) {
-                Label(
-                    action,
-                    13.sp,
-                    colors.surface,
-                    FontWeight.SemiBold,
-                    Modifier.clip(RoundedCornerShape(50)).background(colors.text).clickable(onClick = onAction)
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
-                )
-            }
-        }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(colors.keySpecial))
     }
 }
 
@@ -338,32 +292,3 @@ private fun Switch(on: Boolean) {
     }
 }
 
-@Composable
-private fun Logo(size: androidx.compose.ui.unit.Dp, tint: Color) {
-    Image(
-        painter = painterResource(R.drawable.ic_valet_logo),
-        contentDescription = null,
-        colorFilter = ColorFilter.tint(tint),
-        modifier = Modifier.size(size),
-    )
-}
-
-@Composable
-private fun SectionLabel(text: String, modifier: Modifier = Modifier) {
-    BasicText(
-        text,
-        style = TextStyle(color = ValetTheme.colors.textMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.08.sp * 12),
-        modifier = modifier,
-    )
-}
-
-@Composable
-private fun Label(
-    text: String,
-    size: TextUnit,
-    color: Color,
-    weight: FontWeight = FontWeight.Normal,
-    modifier: Modifier = Modifier,
-) {
-    BasicText(text, style = TextStyle(color = color, fontSize = size, fontWeight = weight), modifier = modifier)
-}
