@@ -32,6 +32,9 @@ import androidx.savedstate.SavedStateRegistry
 import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import android.content.ClipboardManager
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import com.jossephus.valet.settings.Settings
 import com.jossephus.valet.settings.ValetSettings
 import com.jossephus.valet.ui.keyboard.KeyFeedback
@@ -96,6 +99,17 @@ class ValetInputMethodService :
     private val prefs by lazy { getSharedPreferences(PREFS, MODE_PRIVATE) }
     private var settings = Settings()
 
+    private val clipStore by lazy { ClipboardStore(this) }
+    private val clipHistory by lazy { ClipboardHistory(clipStore.load()) }
+
+    /** When a clip was last pasted from the bar; hides the "Paste" chip until the next copy. */
+    private var clipUsedAt = 0L
+    private var clipChipExpiry: Job? = null
+    private val clipboardManager by lazy { getSystemService(ClipboardManager::class.java) }
+
+    // Android only tells the default keyboard about copies, and only while it's in use.
+    private val clipListener = ClipboardManager.OnPrimaryClipChangedListener { captureClipboard() }
+
     override fun onCreate() {
         super.onCreate()
         savedStateController.performRestore(null)
@@ -104,6 +118,8 @@ class ValetInputMethodService :
             language = enumPref(PREF_LANGUAGE, KeyboardLanguage.English),
             amharicLayout = ValetSettings.read(this).amharicLayout,
         )
+        settings = ValetSettings.read(this)
+        clipboardManager?.addPrimaryClipChangedListener(clipListener)
         scope.launch {
             AsrEngine.state.collectLatest { state ->
                 engineStatus = when (state) {
@@ -176,6 +192,14 @@ class ValetInputMethodService :
             amharicLayout = settings.amharicLayout,
             feedback = KeyFeedback(vibrate = settings.vibrate, sound = settings.sound, bubble = settings.keyBubble),
         )
+        // Turning the history off in Settings forgets it, pinned clips too.
+        if (!settings.clipboard && clipHistory.clips.isNotEmpty()) {
+            clipHistory.clearAll()
+            clipStore.clear()
+        }
+        // A copy made while another keyboard was up, or before this one opened.
+        captureClipboard()
+        publishClips()
         updateAutoCaps()
         // Warm the model while the user decides what to say.
         scope.launch { runCatching { AsrEngine.ensureLoaded(this@ValetInputMethodService) } }
@@ -189,6 +213,7 @@ class ValetInputMethodService :
     }
 
     override fun onDestroy() {
+        clipboardManager?.removePrimaryClipChangedListener(clipListener)
         dictation?.stop()
         scope.cancel()
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
@@ -297,6 +322,62 @@ class ValetInputMethodService :
                 .putExtra(MainActivity.EXTRA_SCREEN, MainActivity.SCREEN_SETTINGS)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
         )
+    }
+
+    override fun onPasteClip(text: String) {
+        finishAmharicComposing()
+        currentInputConnection?.commitText(text, 1)
+        clipUsedAt = System.currentTimeMillis()
+        publishClips()
+    }
+
+    override fun onToggleClipPin(text: String) {
+        clipHistory.togglePin(text)
+        saveClips()
+    }
+
+    override fun onDeleteClip(text: String) {
+        clipHistory.delete(text)
+        saveClips()
+    }
+
+    override fun onClearClips() {
+        clipHistory.clearUnpinned()
+        saveClips()
+    }
+
+    /** Reads the system clipboard into the history, unless it's off or the app marked the text sensitive. */
+    private fun captureClipboard() {
+        if (!settings.clipboard) return
+        val clip = runCatching { clipboardManager?.primaryClip }.getOrNull() ?: return
+        // Password managers and banking apps set this (ClipDescription.EXTRA_IS_SENSITIVE, API 33).
+        if (clip.description?.extras?.getBoolean(EXTRA_IS_SENSITIVE) == true) return
+        if (clip.itemCount == 0) return
+        val text = clip.getItemAt(0).coerceToText(this)?.toString()?.trim().orEmpty()
+        if (text.isEmpty() || text.length > MAX_CLIP_CHARS) return
+        // Seeing the same clip again on reopen isn't a new copy; keep its time so the chip doesn't come back.
+        if (clipHistory.clips.firstOrNull()?.text == text) return
+        clipHistory.add(text, System.currentTimeMillis())
+        saveClips()
+    }
+
+    private fun saveClips() {
+        clipStore.save(clipHistory.clips)
+        publishClips()
+    }
+
+    private fun publishClips() {
+        val now = System.currentTimeMillis()
+        clipHistory.prune(now)
+        val fresh = if (settings.clipboard) clipHistory.fresh(now, clipUsedAt) else null
+        uiState = uiState.copy(clips = clipHistory.clips, freshClip = fresh, clipboardEnabled = settings.clipboard)
+        clipChipExpiry?.cancel()
+        if (fresh != null) {
+            clipChipExpiry = scope.launch {
+                delay(ClipboardHistory.FRESH_MS - (now - fresh.at))
+                publishClips()
+            }
+        }
     }
 
     override fun onToggleLanguage() {
@@ -459,6 +540,10 @@ class ValetInputMethodService :
         const val DOUBLE_TAP_MS = 400L
         const val PREFS = ValetSettings.PREFS
         const val PREF_LANGUAGE = "language"
+        const val EXTRA_IS_SENSITIVE = "android.content.extra.IS_SENSITIVE"
+
+        /** Bigger clips (a pasted document) aren't worth a card. */
+        const val MAX_CLIP_CHARS = 5_000
     }
 
     private inner class InputConnectionSink : TextSink {

@@ -15,6 +15,8 @@ data class Settings(
     val amharicLayout: AmharicLayout = AmharicLayout.Phonetic,
     /** A tap on the logo stops at the end of the sentence; off, it listens until ✓. */
     val stopOnTap: Boolean = true,
+    /** Keep copied text for the keyboard's clipboard page. */
+    val clipboard: Boolean = true,
 )
 
 /**
@@ -30,6 +32,7 @@ object ValetSettings {
     private const val KEY_SOUND = "sound"
     private const val KEY_BUBBLE = "key_bubble"
     private const val KEY_STOP_ON_TAP = "stop_on_tap"
+    private const val KEY_CLIPBOARD = "clipboard"
 
     private val _state = MutableStateFlow(Settings())
     @Volatile private var loaded = false
@@ -48,6 +51,7 @@ object ValetSettings {
             keyBubble = prefs.getBoolean(KEY_BUBBLE, defaults.keyBubble),
             amharicLayout = layout,
             stopOnTap = prefs.getBoolean(KEY_STOP_ON_TAP, defaults.stopOnTap),
+            clipboard = prefs.getBoolean(KEY_CLIPBOARD, defaults.clipboard),
         )
         _state.value = settings
         loaded = true
@@ -62,6 +66,7 @@ object ValetSettings {
             .putBoolean(KEY_BUBBLE, next.keyBubble)
             .putString(KEY_AMHARIC_LAYOUT, next.amharicLayout.name)
             .putBoolean(KEY_STOP_ON_TAP, next.stopOnTap)
+            .putBoolean(KEY_CLIPBOARD, next.clipboard)
             .apply()
         _state.value = next
     }

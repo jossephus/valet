@@ -3,7 +3,7 @@ package com.jossephus.valet.ui.keyboard
 /** A character key: [label] is typed on tap, [hint] (shown top-right) on long-press. */
 data class CharKey(val label: String, val hint: String? = null)
 
-enum class KeyboardPage { Letters, Symbols, MoreSymbols, Emoji, Menu }
+enum class KeyboardPage { Letters, Symbols, MoreSymbols, Emoji, Menu, Clipboard }
 
 enum class ShiftState { Off, Once, Locked }
 

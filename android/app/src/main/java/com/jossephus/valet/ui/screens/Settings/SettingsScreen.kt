@@ -112,6 +112,13 @@ fun SettingsScreen(viewModel: DictationViewModel, onChangeModel: () -> Unit, onB
                 update { it.copy(stopOnTap = on) }
             }
         }
+        Section("CLIPBOARD") {
+            ToggleRow(
+                "Keep copied text",
+                "Last 20 items, gone after an hour unless pinned. Passwords are never kept.",
+                settings.clipboard,
+            ) { on -> update { it.copy(clipboard = on) } }
+        }
         Section("ABOUT") {
             Row(Modifier.padding(horizontal = 18.dp, vertical = 15.dp)) {
                 TwoLines("Everything stays on your phone", "Valet only goes online to download a voice model", Modifier)

@@ -1,5 +1,8 @@
 package com.jossephus.valet.ui.keyboard
 
+import com.jossephus.valet.service.ime.Clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.gestures.detectTapGestures
 import android.os.SystemClock
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.core.LinearEasing
@@ -74,6 +77,11 @@ data class KeyboardUiState(
     /** Syllable picker: the consonant just tapped, whose vowel forms the top row offers. */
     val pendingSyllable: Char? = null,
     val feedback: KeyFeedback = KeyFeedback(),
+    val clipboardEnabled: Boolean = true,
+    /** Clipboard history, newest first. */
+    val clips: List<Clip> = emptyList(),
+    /** Just copied: offered as "Paste …" in the bar. */
+    val freshClip: Clip? = null,
 ) {
     val amharic: Boolean get() = language == KeyboardLanguage.Amharic
 
@@ -108,6 +116,15 @@ interface KeyboardActions {
 
     /** Opens the app on its Settings screen. */
     fun onOpenSettings()
+
+    fun onPasteClip(text: String)
+
+    fun onToggleClipPin(text: String)
+
+    fun onDeleteClip(text: String)
+
+    /** Clears every clip that isn't pinned. */
+    fun onClearClips()
 
     fun onToggleLanguage()
 
@@ -150,6 +167,8 @@ fun KeyboardView(state: KeyboardUiState, bottomInsetPx: Int, actions: KeyboardAc
             state = state,
             menuOpen = page == KeyboardPage.Menu,
             onMenu = { page = if (page == KeyboardPage.Menu) KeyboardPage.Letters else KeyboardPage.Menu },
+            clipboardOpen = page == KeyboardPage.Clipboard,
+            onClipboard = { page = if (page == KeyboardPage.Clipboard) KeyboardPage.Letters else KeyboardPage.Clipboard },
             actions = actions,
         )
         // Every page of a layout keeps the same height so the app's layout doesn't jump.
@@ -163,6 +182,7 @@ fun KeyboardView(state: KeyboardUiState, bottomInsetPx: Int, actions: KeyboardAc
                     KeyGrid(page, state, actions, onPage = { page = it })
                 KeyboardPage.Emoji -> EmojiPanel(actions, onBack = { page = KeyboardPage.Letters })
                 KeyboardPage.Menu -> MenuPanel(state, actions, onBack = { page = KeyboardPage.Letters })
+                KeyboardPage.Clipboard -> ClipboardPanel(state.clips, actions, onBack = { page = KeyboardPage.Letters })
             }
         }
     }
@@ -176,7 +196,14 @@ fun KeyboardView(state: KeyboardUiState, bottomInsetPx: Int, actions: KeyboardAc
  * push-to-talk hold isn't interrupted when the bar changes under the finger.
  */
 @Composable
-private fun TopBar(state: KeyboardUiState, menuOpen: Boolean, onMenu: () -> Unit, actions: KeyboardActions) {
+private fun TopBar(
+    state: KeyboardUiState,
+    menuOpen: Boolean,
+    onMenu: () -> Unit,
+    clipboardOpen: Boolean,
+    onClipboard: () -> Unit,
+    actions: KeyboardActions,
+) {
     val colors = ValetTheme.colors
     Row(
         modifier = Modifier.fillMaxWidth().height(52.dp).padding(start = 6.dp, end = 4.dp),
@@ -193,14 +220,21 @@ private fun TopBar(state: KeyboardUiState, menuOpen: Boolean, onMenu: () -> Unit
             }
             ListeningPill(state, Modifier.weight(1f))
         } else {
-            BasicText(
-                // Empty when idle: the logo explains itself, and the bar only speaks up when something needs attention.
-                state.status.orEmpty(),
-                style = TextStyle(color = colors.textMuted, fontSize = 14.sp),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).padding(start = 8.dp),
-            )
+            if (state.clipboardEnabled) ClipboardButton(clipboardOpen, onClipboard)
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                val fresh = state.freshClip
+                when {
+                    // Status (errors, hints) wins; otherwise offer what was just copied; otherwise nothing.
+                    state.status != null -> BasicText(
+                        state.status,
+                        style = TextStyle(color = colors.textMuted, fontSize = 14.sp),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(start = 8.dp),
+                    )
+                    fresh != null && !clipboardOpen -> PasteChip(fresh.text) { actions.onPasteClip(fresh.text) }
+                }
+            }
             BasicText(
                 "Valet menu",
                 style = TextStyle(
@@ -485,4 +519,151 @@ private fun MenuPanel(state: KeyboardUiState, actions: KeyboardActions, onBack: 
         Spacer(Modifier.weight(1f))
         KeyRow { Key("Back to keys", fontSize = 15.sp, onTap = onBack) }
     }
+}
+
+@Composable
+private fun ClipboardButton(open: Boolean, onClick: () -> Unit) {
+    val colors = ValetTheme.colors
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier.size(36.dp).clip(CircleShape).background(if (open) colors.accent else colors.keySpecial).clickable(onClick = onClick),
+    ) {
+        Image(
+            painter = painterResource(R.drawable.ic_clipboard),
+            contentDescription = "Clipboard",
+            colorFilter = ColorFilter.tint(if (open) colors.onAccent else colors.text),
+            modifier = Modifier.size(18.dp),
+        )
+    }
+}
+
+/** "Paste" and the start of what was just copied; a tap pastes it. */
+@Composable
+private fun PasteChip(text: String, onPaste: () -> Unit) {
+    val colors = ValetTheme.colors
+    Row(
+        modifier = Modifier.clip(RoundedCornerShape(50)).background(colors.accentTint).clickable(onClick = onPaste)
+            .padding(horizontal = 12.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        BasicText("Paste", style = TextStyle(color = colors.accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold))
+        BasicText(
+            text.replace('\n', ' '),
+            style = TextStyle(color = colors.text, fontSize = 13.sp),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/**
+ * Clipboard history (Wereket board 22): two columns of cards, tap to paste,
+ * hold for Pin and Delete. Clear keeps pinned clips.
+ */
+@Composable
+private fun ClipboardPanel(clips: List<Clip>, actions: KeyboardActions, onBack: () -> Unit) {
+    val colors = ValetTheme.colors
+    var held by remember { mutableStateOf<String?>(null) }
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            BasicText(
+                "CLIPBOARD",
+                style = TextStyle(color = colors.textMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.96.sp),
+                modifier = Modifier.weight(1f),
+            )
+            if (clips.any { !it.pinned }) {
+                BasicText(
+                    "Clear",
+                    style = TextStyle(color = colors.accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
+                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = actions::onClearClips).padding(horizontal = 6.dp, vertical = 4.dp),
+                )
+            }
+        }
+        if (clips.isEmpty()) {
+            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                BasicText("Copied text shows up here", style = TextStyle(color = colors.textMuted, fontSize = 14.sp))
+            }
+        } else {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(2),
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                items(clips, key = { it.text }) { clip ->
+                    ClipCard(
+                        clip,
+                        held = held == clip.text,
+                        onPaste = { actions.onPasteClip(clip.text) },
+                        onHold = { held = clip.text },
+                        onPin = { actions.onToggleClipPin(clip.text); held = null },
+                        onDelete = { actions.onDeleteClip(clip.text); held = null },
+                    )
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            BasicText(
+                "Tap to paste · hold to pin or delete · clears after an hour",
+                style = TextStyle(color = colors.textMuted, fontSize = 12.sp),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            BasicText(
+                "ABC",
+                style = TextStyle(color = colors.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
+                modifier = Modifier.clip(RoundedCornerShape(50)).background(colors.keySpecial).clickable(onClick = onBack)
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ClipCard(clip: Clip, held: Boolean, onPaste: () -> Unit, onHold: () -> Unit, onPin: () -> Unit, onDelete: () -> Unit) {
+    val colors = ValetTheme.colors
+    val paste by rememberUpdatedState(onPaste)
+    val hold by rememberUpdatedState(onHold)
+    Box(
+        modifier = Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(10.dp)).background(colors.key)
+            .pointerInput(clip.text) { detectTapGestures(onTap = { paste() }, onLongPress = { hold() }) },
+    ) {
+        if (held) {
+            Row(Modifier.fillMaxSize()) {
+                CardAction(if (clip.pinned) "Unpin" else "Pin", colors.accent, Modifier.weight(1f), onPin)
+                CardAction("Delete", colors.recording, Modifier.weight(1f), onDelete)
+            }
+        } else {
+            Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                BasicText(
+                    clip.text.replace('\n', ' '),
+                    style = TextStyle(color = colors.text, fontSize = 14.sp),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                BasicText(
+                    if (clip.pinned) "Pinned" else age(clip.at),
+                    style = TextStyle(
+                        color = if (clip.pinned) colors.accent else colors.textMuted,
+                        fontSize = 11.sp,
+                        fontWeight = if (clip.pinned) FontWeight.SemiBold else FontWeight.Normal,
+                    ),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CardAction(label: String, color: Color, modifier: Modifier, onClick: () -> Unit) {
+    Box(modifier.fillMaxSize().clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        BasicText(label, style = TextStyle(color = color, fontSize = 14.sp, fontWeight = FontWeight.SemiBold))
+    }
+}
+
+private fun age(at: Long): String {
+    val minutes = (System.currentTimeMillis() - at) / 60_000
+    return if (minutes < 1) "Just now" else "$minutes min ago"
 }
