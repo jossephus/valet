@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jossephus.valet.R
 import com.jossephus.valet.service.asr.AsrModels
+import com.jossephus.valet.service.asr.DownloadState
 import com.jossephus.valet.service.asr.VoiceModel
 import com.jossephus.valet.ui.theme.ValetTheme
 import kotlinx.coroutines.delay
@@ -116,7 +117,7 @@ fun ProgressBar(fraction: Float, modifier: Modifier = Modifier) {
     }
 }
 
-fun AsrModels.State.Downloading.fraction() = if (total > 0) done.toFloat() / total else 0f
+fun DownloadState.Downloading.fraction() = if (total > 0) done.toFloat() / total else 0f
 
 /** Small pill button: evergreen with white text. */
 @Composable

@@ -17,6 +17,8 @@ data class Settings(
     val stopOnTap: Boolean = true,
     /** Keep copied text for the keyboard's clipboard page. */
     val clipboard: Boolean = true,
+    /** Amharic word suggestions above the keys. */
+    val suggestions: Boolean = true,
 )
 
 /**
@@ -33,6 +35,7 @@ object ValetSettings {
     private const val KEY_BUBBLE = "key_bubble"
     private const val KEY_STOP_ON_TAP = "stop_on_tap"
     private const val KEY_CLIPBOARD = "clipboard"
+    private const val KEY_SUGGESTIONS = "suggestions"
 
     private val _state = MutableStateFlow(Settings())
     @Volatile private var loaded = false
@@ -52,6 +55,7 @@ object ValetSettings {
             amharicLayout = layout,
             stopOnTap = prefs.getBoolean(KEY_STOP_ON_TAP, defaults.stopOnTap),
             clipboard = prefs.getBoolean(KEY_CLIPBOARD, defaults.clipboard),
+            suggestions = prefs.getBoolean(KEY_SUGGESTIONS, defaults.suggestions),
         )
         _state.value = settings
         loaded = true
@@ -67,6 +71,7 @@ object ValetSettings {
             .putString(KEY_AMHARIC_LAYOUT, next.amharicLayout.name)
             .putBoolean(KEY_STOP_ON_TAP, next.stopOnTap)
             .putBoolean(KEY_CLIPBOARD, next.clipboard)
+            .putBoolean(KEY_SUGGESTIONS, next.suggestions)
             .apply()
         _state.value = next
     }

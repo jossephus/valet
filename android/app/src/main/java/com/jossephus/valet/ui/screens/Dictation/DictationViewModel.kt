@@ -5,8 +5,10 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.jossephus.valet.service.asr.AsrEngine
 import com.jossephus.valet.service.asr.AsrModels
+import com.jossephus.valet.service.asr.DownloadState
 import com.jossephus.valet.service.asr.VoiceModel
 import com.jossephus.valet.settings.ValetSettings
+import com.jossephus.valet.service.words.Dictionaries
 import com.jossephus.valet.service.asr.AsrEvent
 import com.jossephus.valet.service.asr.AsrText
 import com.jossephus.valet.service.asr.Dictation
@@ -35,7 +37,7 @@ class DictationViewModel(application: Application) : AndroidViewModel(applicatio
     private val _state = MutableStateFlow(DictationUiState())
     val state: StateFlow<DictationUiState> = _state.asStateFlow()
     val engine: StateFlow<AsrEngine.State> = AsrEngine.state
-    val models: StateFlow<AsrModels.State> = AsrModels.state
+    val models: StateFlow<DownloadState> = AsrModels.state
     val model: StateFlow<VoiceModel> = AsrModels.selectedFlow.also { AsrModels.selected(application) }
     private var dictation: Dictation? = null
 
@@ -45,11 +47,18 @@ class DictationViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             ValetSettings.state.collect { settings -> _state.update { it.copy(stopOnEndOfUtterance = settings.stopOnTap) } }
         }
+        // The word list is small (0.9 MB), so it's fetched without asking, like a keyboard's own dictionary.
+        viewModelScope.launch {
+            Dictionaries.refresh(getApplication())
+            if (ValetSettings.state.value.suggestions && Dictionaries.state.value == DownloadState.Missing) {
+                Dictionaries.download(getApplication())
+            }
+        }
         viewModelScope.launch {
             AsrModels.refresh(getApplication())
             // Load as soon as the files are there: now, or when a download finishes.
             AsrModels.state.collect { state ->
-                if (state == AsrModels.State.Installed) runCatching { AsrEngine.ensureLoaded(getApplication()) }
+                if (state == DownloadState.Installed) runCatching { AsrEngine.ensureLoaded(getApplication()) }
             }
         }
     }
@@ -59,7 +68,7 @@ class DictationViewModel(application: Application) : AndroidViewModel(applicatio
     fun selectModel(model: VoiceModel) = AsrModels.select(getApplication(), model)
 
     fun toggle() {
-        if (models.value != AsrModels.State.Installed) return
+        if (models.value != DownloadState.Installed) return
         val current = dictation
         if (current != null) {
             current.stop()

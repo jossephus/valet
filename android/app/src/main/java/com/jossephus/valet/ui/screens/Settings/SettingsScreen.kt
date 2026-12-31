@@ -36,6 +36,9 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jossephus.valet.service.asr.AsrModels
+import com.jossephus.valet.service.words.Dictionaries
+import com.jossephus.valet.ui.screens.PillButton
+import com.jossephus.valet.service.asr.DownloadState
 import com.jossephus.valet.settings.Settings
 import com.jossephus.valet.settings.ValetSettings
 import com.jossephus.valet.ui.keyboard.AmharicLayout
@@ -60,6 +63,8 @@ fun SettingsScreen(viewModel: DictationViewModel, onChangeModel: () -> Unit, onB
     val models by viewModel.models.collectAsStateWithLifecycle()
     val version = remember { runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() }
     val update = { change: (Settings) -> Settings -> ValetSettings.update(context, change) }
+    val words by Dictionaries.state.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { Dictionaries.refresh(context) }
     BackHandler(onBack = onBack)
 
     Column(
@@ -102,7 +107,7 @@ fun SettingsScreen(viewModel: DictationViewModel, onChangeModel: () -> Unit, onB
             ) {
                 TwoLines(
                     model.title,
-                    if (models == AsrModels.State.Installed) "${mb(model.downloadBytes)} · works offline" else "${mb(model.downloadBytes)} · not downloaded yet",
+                    if (models == DownloadState.Installed) "${mb(model.downloadBytes)} · works offline" else "${mb(model.downloadBytes)} · not downloaded yet",
                     Modifier.weight(1f),
                 )
                 Label("Change ›", 13.sp, colors.accent, FontWeight.SemiBold)
@@ -110,6 +115,20 @@ fun SettingsScreen(viewModel: DictationViewModel, onChangeModel: () -> Unit, onB
             Divider()
             ToggleRow("Stop at end of sentence", "After a tap on the logo. Off: listens until you tap ✓", settings.stopOnTap) { on ->
                 update { it.copy(stopOnTap = on) }
+            }
+        }
+        Section("WORD SUGGESTIONS") {
+            ToggleRow(
+                "Suggest words",
+                "Fixes spellings like አመት → ዓመት and learns your words, on this phone only",
+                settings.suggestions,
+            ) { on -> update { it.copy(suggestions = on) } }
+            Divider()
+            Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 15.dp), verticalAlignment = Alignment.CenterVertically) {
+                TwoLines("Amharic word list", wordListLine(words), Modifier.weight(1f))
+                if (words == DownloadState.Missing || words is DownloadState.Failed) {
+                    PillButton(if (words is DownloadState.Failed) "Retry" else "Download", { Dictionaries.download(context) })
+                }
             }
         }
         Section("CLIPBOARD") {
@@ -121,11 +140,26 @@ fun SettingsScreen(viewModel: DictationViewModel, onChangeModel: () -> Unit, onB
         }
         Section("ABOUT") {
             Row(Modifier.padding(horizontal = 18.dp, vertical = 15.dp)) {
-                TwoLines("Everything stays on your phone", "Valet only goes online to download a voice model", Modifier)
+                TwoLines("Everything stays on your phone", "Valet only goes online to download the voice model and word list", Modifier)
+            }
+            Divider()
+            Row(Modifier.padding(horizontal = 18.dp, vertical = 15.dp)) {
+                // Apache-2.0 asks for credit where the word list is used.
+                TwoLines("Word list", "Built from the AfriBERTa corpus (Apache-2.0)", Modifier)
             }
             Divider()
             Row(Modifier.padding(horizontal = 18.dp, vertical = 15.dp)) { TwoLines("Version", version ?: "unknown", Modifier) }
         }
+    }
+}
+
+private fun wordListLine(state: DownloadState): String {
+    val size = mb(Dictionaries.AMHARIC.gzBytes)
+    return when (state) {
+        DownloadState.Installed -> "100,000 words · $size · downloaded"
+        is DownloadState.Downloading -> "Downloading · ${mb(state.done)} of $size"
+        is DownloadState.Failed -> state.message
+        else -> "100,000 words · $size · not downloaded yet"
     }
 }
 

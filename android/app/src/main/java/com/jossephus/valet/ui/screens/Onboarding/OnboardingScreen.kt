@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jossephus.valet.service.asr.AsrModels
+import com.jossephus.valet.service.asr.DownloadState
 import com.jossephus.valet.service.asr.VoiceModels
 import com.jossephus.valet.ui.screens.Dictation.DictationViewModel
 import com.jossephus.valet.ui.screens.KeyboardStatus
@@ -75,11 +76,11 @@ fun OnboardingScreen(
         if (keyboard.enabled && step == 1) step = 2
     }
     // The download state is Unknown for a moment at launch; skip step 2 once it turns out done.
-    var settled by rememberSaveable { mutableStateOf(models != AsrModels.State.Unknown) }
+    var settled by rememberSaveable { mutableStateOf(models != DownloadState.Unknown) }
     LaunchedEffect(models) {
-        if (settled || models == AsrModels.State.Unknown) return@LaunchedEffect
+        if (settled || models == DownloadState.Unknown) return@LaunchedEffect
         settled = true
-        if (step == 2 && (models == AsrModels.State.Installed || models is AsrModels.State.Downloading)) step = 3
+        if (step == 2 && (models == DownloadState.Installed || models is DownloadState.Downloading)) step = 3
     }
     LaunchedEffect(step, keyboard.selected) {
         if (step == 3 && keyboard.selected) onDone()
@@ -100,10 +101,10 @@ fun OnboardingScreen(
     }
 }
 
-private fun firstStep(keyboard: KeyboardStatus, models: AsrModels.State): Int =
+private fun firstStep(keyboard: KeyboardStatus, models: DownloadState): Int =
     when {
         !keyboard.enabled -> 1
-        models != AsrModels.State.Installed && models !is AsrModels.State.Downloading -> 2
+        models != DownloadState.Installed && models !is DownloadState.Downloading -> 2
         else -> 3
     }
 
@@ -147,14 +148,14 @@ private fun ModelStep(viewModel: DictationViewModel, onDownload: () -> Unit, onS
 }
 
 @Composable
-private fun SwitchStep(models: AsrModels.State, onPick: () -> Unit) {
+private fun SwitchStep(models: DownloadState, onPick: () -> Unit) {
     val colors = ValetTheme.colors
     Step(
         number = 3,
         title = "Make it your keyboard",
         body = "Pick Valet when Android shows the keyboard list. You can switch back any time with the globe key.",
         primary = "Choose keyboard" to onPick,
-        footer = { if (models is AsrModels.State.Downloading) DownloadLine(models) },
+        footer = { if (models is DownloadState.Downloading) DownloadLine(models) },
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().shadow(16.dp, RoundedCornerShape(24.dp)).clip(RoundedCornerShape(24.dp))
@@ -169,7 +170,7 @@ private fun SwitchStep(models: AsrModels.State, onPick: () -> Unit) {
 }
 
 @Composable
-private fun DownloadLine(state: AsrModels.State.Downloading) {
+private fun DownloadLine(state: DownloadState.Downloading) {
     val colors = ValetTheme.colors
     Column(Modifier.padding(bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth()) {

@@ -35,6 +35,12 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import android.content.ClipboardManager
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import com.jossephus.valet.service.asr.DownloadState
+import com.jossephus.valet.service.words.Dictionaries
+import com.jossephus.valet.service.words.Lexicon
+import com.jossephus.valet.service.words.UserWordsStore
+import com.jossephus.valet.service.words.barSlots
+import com.jossephus.valet.service.words.trailingWord
 import com.jossephus.valet.settings.Settings
 import com.jossephus.valet.settings.ValetSettings
 import com.jossephus.valet.ui.keyboard.KeyFeedback
@@ -98,6 +104,10 @@ class ValetInputMethodService :
     private val phonetic = StringBuilder()
     private val prefs by lazy { getSharedPreferences(PREFS, MODE_PRIVATE) }
     private var settings = Settings()
+
+    private var lexicon: Lexicon? = null
+    private val userWordsStore by lazy { UserWordsStore(this) }
+    private val userWords by lazy { userWordsStore.load() }
 
     private val clipStore by lazy { ClipboardStore(this) }
     private val clipHistory by lazy { ClipboardHistory(clipStore.load()) }
@@ -197,6 +207,8 @@ class ValetInputMethodService :
             clipHistory.clearAll()
             clipStore.clear()
         }
+        if (settings.suggestions) prepareWords()
+        refreshSuggestions()
         // A copy made while another keyboard was up, or before this one opened.
         captureClipboard()
         publishClips()
@@ -273,6 +285,8 @@ class ValetInputMethodService :
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
         val composingAmharic = phonetic.isNotEmpty() || uiState.pendingSyllable != null
         if (composingAmharic && (newSelStart != candidatesEnd || newSelEnd != candidatesEnd)) finishAmharicComposing()
+        // The user moved the cursor (or the app changed the text): the bar may be stale.
+        if (phonetic.isEmpty()) refreshSuggestions()
     }
 
     override fun onCancelDictation() {
@@ -294,9 +308,11 @@ class ValetInputMethodService :
             phonetic.append(text)
             ic.setComposingText(AmharicPhonetic.transliterate(phonetic.toString()), 1)
         } else {
+            learnWordBeforeCursor()
             finishAmharicComposing()
             ic.commitText(text, 1)
         }
+        refreshSuggestions()
         if (uiState.shift == ShiftState.Once) uiState = uiState.copy(shift = ShiftState.Off)
         updateAutoCaps()
     }
@@ -386,6 +402,7 @@ class ValetInputMethodService :
         prefs.edit().putString(PREF_LANGUAGE, next.name).apply()
         uiState = uiState.copy(language = next, shift = ShiftState.Off)
         updateAutoCaps()
+        refreshSuggestions()
     }
 
     override fun onToggleAmharicLayout() {
@@ -411,12 +428,43 @@ class ValetInputMethodService :
     override fun onSyllableForm(form: String) {
         currentInputConnection?.commitText(form, 1)
         uiState = uiState.copy(pendingSyllable = null)
+        refreshSuggestions()
     }
 
     override fun onSpace() {
+        learnWordBeforeCursor()
         finishAmharicComposing()
         currentInputConnection?.commitText(" ", 1)
         updateAutoCaps()
+        refreshSuggestions()
+    }
+
+    override fun onSuggestion(word: String) {
+        val ic = currentInputConnection ?: return
+        val typed = typedWord()
+        when {
+            // The phonetic word is still composing: replace it in place.
+            phonetic.isNotEmpty() -> {
+                ic.setComposingText(word, 1)
+                ic.finishComposingText()
+                phonetic.clear()
+            }
+            else -> {
+                if (uiState.pendingSyllable != null) {
+                    ic.setComposingText("", 1)
+                    ic.finishComposingText()
+                    uiState = uiState.copy(pendingSyllable = null)
+                }
+                // Picker words are committed letter by letter; swap the whole word.
+                val committed = trailingWord(ic.getTextBeforeCursor(MAX_WORD, 0) ?: "")
+                if (typed.isNotEmpty() && committed.isNotEmpty()) ic.deleteSurroundingText(committed.length, 0)
+                ic.commitText(word, 1)
+            }
+        }
+        ic.commitText(" ", 1)
+        userWords.learn(word)
+        userWordsStore.save(userWords)
+        refreshSuggestions()
     }
 
     override fun onBackspace() {
@@ -426,6 +474,7 @@ class ValetInputMethodService :
             phonetic.setLength(phonetic.length - 1)
             ic.setComposingText(AmharicPhonetic.transliterate(phonetic.toString()), 1)
             if (phonetic.isEmpty()) ic.finishComposingText()
+            refreshSuggestions()
             return
         }
         if (uiState.pendingSyllable != null) {
@@ -437,9 +486,11 @@ class ValetInputMethodService :
         val selected = ic.getSelectedText(0)
         if (!selected.isNullOrEmpty()) ic.commitText("", 1) else sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
         updateAutoCaps()
+        refreshSuggestions()
     }
 
     override fun onEnter() {
+        learnWordBeforeCursor()
         finishAmharicComposing()
         val info = currentInputEditorInfo
         val action = info?.let { editorAction(it) }
@@ -507,6 +558,53 @@ class ValetInputMethodService :
 
     private fun phoneticActive() = uiState.amharic && uiState.amharicLayout == AmharicLayout.Phonetic
 
+    /** Loads the word list if it's on the phone, or fetches it (0.9 MB) if not. */
+    private fun prepareWords() {
+        if (lexicon != null) return
+        scope.launch {
+            lexicon = Dictionaries.lexicon(this@ValetInputMethodService)
+            if (lexicon == null) {
+                Dictionaries.refresh(this@ValetInputMethodService)
+                if (Dictionaries.state.value == DownloadState.Missing) Dictionaries.download(this@ValetInputMethodService)
+            }
+            refreshSuggestions()
+        }
+    }
+
+    /** The Amharic word being typed: the composing phonetic word, or the letters before the cursor. */
+    private fun typedWord(): String {
+        if (phonetic.isNotEmpty()) return AmharicPhonetic.transliterate(phonetic.toString())
+        // A finished phonetic word stays finished; only the picker edits committed letters.
+        if (phoneticActive()) return ""
+        return trailingWord(currentInputConnection?.getTextBeforeCursor(MAX_WORD, 0) ?: "")
+    }
+
+    /** Recomputes the bar after anything that changes the text around the cursor. */
+    private fun refreshSuggestions() {
+        val words = lexicon
+        if (words == null || !settings.suggestions || !uiState.amharic || dictation != null) {
+            if (uiState.suggestions.isNotEmpty()) uiState = uiState.copy(suggestions = emptyList())
+            return
+        }
+        val typed = typedWord()
+        val before = currentInputConnection?.getTextBeforeCursor(MAX_WORD * 2, 0)?.toString().orEmpty()
+        // The word before this one: the composing word isn't in `before` yet; a picker word is.
+        val head = if (phonetic.isNotEmpty() || typed.isEmpty()) before else before.dropLast(typed.length)
+        val previous = trailingWord(head.trimEnd()).takeIf { it.isNotEmpty() && head.endsWith(" ") }
+        // Right after a non-space (punctuation, a Latin word) there's nothing to go on.
+        val ranked = if (typed.isEmpty() && !before.endsWith(" ")) emptyList() else words.suggest(typed, previous, userWords)
+        uiState = uiState.copy(suggestions = barSlots(typed, ranked))
+    }
+
+    /** Counts the word just finished (by space, Enter or punctuation) as one this user writes. */
+    private fun learnWordBeforeCursor() {
+        if (!settings.suggestions || !uiState.amharic) return
+        val word = typedWord().ifEmpty { trailingWord(currentInputConnection?.getTextBeforeCursor(MAX_WORD, 0) ?: "") }
+        if (word.isEmpty()) return
+        userWords.learn(word)
+        userWordsStore.save(userWords)
+    }
+
     /** Keeps whatever Amharic is being composed as typed and resets the composing state. */
     private fun finishAmharicComposing() {
         if (phonetic.isEmpty() && uiState.pendingSyllable == null) return
@@ -541,6 +639,9 @@ class ValetInputMethodService :
         const val PREFS = ValetSettings.PREFS
         const val PREF_LANGUAGE = "language"
         const val EXTRA_IS_SENSITIVE = "android.content.extra.IS_SENSITIVE"
+
+        /** Longest Amharic word worth looking back for. */
+        const val MAX_WORD = 32
 
         /** Bigger clips (a pasted document) aren't worth a card. */
         const val MAX_CLIP_CHARS = 5_000

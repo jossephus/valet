@@ -1,5 +1,6 @@
 package com.jossephus.valet.ui.keyboard
 
+import androidx.compose.foundation.layout.fillMaxHeight
 import com.jossephus.valet.service.ime.Clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -82,6 +83,8 @@ data class KeyboardUiState(
     val clips: List<Clip> = emptyList(),
     /** Just copied: offered as "Paste …" in the bar. */
     val freshClip: Clip? = null,
+    /** Word suggestions, as the bar's slots (best in the middle); empty hides the bar. */
+    val suggestions: List<String> = emptyList(),
 ) {
     val amharic: Boolean get() = language == KeyboardLanguage.Amharic
 
@@ -118,6 +121,9 @@ interface KeyboardActions {
     fun onOpenSettings()
 
     fun onPasteClip(text: String)
+
+    /** A word from the suggestion bar: replaces the word being typed and adds a space. */
+    fun onSuggestion(word: String)
 
     fun onToggleClipPin(text: String)
 
@@ -219,6 +225,8 @@ private fun TopBar(
                 BasicText("✕", style = TextStyle(color = colors.text, fontSize = 17.sp))
             }
             ListeningPill(state, Modifier.weight(1f))
+        } else if (state.suggestions.isNotEmpty() && !menuOpen && !clipboardOpen) {
+            SuggestionBar(state.suggestions, actions::onSuggestion, Modifier.weight(1f))
         } else {
             if (state.clipboardEnabled) ClipboardButton(clipboardOpen, onClipboard)
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
@@ -666,4 +674,34 @@ private fun CardAction(label: String, color: Color, modifier: Modifier, onClick:
 private fun age(at: Long): String {
     val minutes = (System.currentTimeMillis() - at) / 60_000
     return if (minutes < 1) "Just now" else "$minutes min ago"
+}
+
+/**
+ * Three suggestions, the best one bold in the middle (Wereket board 23). It
+ * takes over the bar's left side while a word is being typed.
+ */
+@Composable
+private fun SuggestionBar(slots: List<String>, onPick: (String) -> Unit, modifier: Modifier) {
+    val colors = ValetTheme.colors
+    Row(modifier.height(44.dp), verticalAlignment = Alignment.CenterVertically) {
+        slots.forEachIndexed { i, word ->
+            if (i > 0) Box(Modifier.width(1.dp).height(20.dp).background(colors.keySpecial))
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(8.dp))
+                    .clickable(enabled = word.isNotEmpty()) { onPick(word) },
+            ) {
+                BasicText(
+                    word,
+                    style = TextStyle(
+                        color = colors.text,
+                        fontSize = 18.sp,
+                        fontWeight = if (i == 1) FontWeight.Bold else FontWeight.Medium,
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
 }

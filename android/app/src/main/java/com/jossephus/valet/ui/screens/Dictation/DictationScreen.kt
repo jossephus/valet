@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jossephus.valet.service.asr.AsrEngine
 import com.jossephus.valet.service.asr.AsrModels
+import com.jossephus.valet.service.asr.DownloadState
 import com.jossephus.valet.service.asr.VoiceModel
 import com.jossephus.valet.ui.screens.Label
 import com.jossephus.valet.ui.screens.Logo
@@ -116,7 +117,7 @@ fun DictationScreen(
             listening = state.listening,
             stopping = state.stopping,
             stopOnEndOfUtterance = state.stopOnEndOfUtterance,
-            onMic = { if (models == AsrModels.State.Installed) onMic() else viewModel.downloadModels() },
+            onMic = { if (models == DownloadState.Installed) onMic() else viewModel.downloadModels() },
             onToggleStop = { viewModel.setStopOnEndOfUtterance(!state.stopOnEndOfUtterance) },
             modifier = Modifier.padding(top = 28.dp),
         )
@@ -152,14 +153,14 @@ fun DictationScreen(
     }
 }
 
-private fun engineLine(state: AsrEngine.State, models: AsrModels.State, model: VoiceModel): String =
+private fun engineLine(state: AsrEngine.State, models: DownloadState, model: VoiceModel): String =
     when {
         // The engine only learns the files are missing when asked to load, so ask the download state first.
-        models is AsrModels.State.Downloading -> "Typing works now · voice is downloading"
+        models is DownloadState.Downloading -> "Typing works now · voice is downloading"
         state is AsrEngine.State.Ready -> "${model.languageName} model ready · works offline"
         state is AsrEngine.State.Failed -> "Model failed: ${state.message}"
         state == AsrEngine.State.Loading -> "Loading ${model.languageName} model…"
-        models == AsrModels.State.Installed || models == AsrModels.State.Unknown -> "${model.languageName} model not loaded yet"
+        models == DownloadState.Installed || models == DownloadState.Unknown -> "${model.languageName} model not loaded yet"
         else -> "Typing works now · voice needs a one-time download"
     }
 
@@ -186,7 +187,7 @@ private fun Attention(title: String, hint: String, action: String, onAction: () 
  * downloading, and on failure the reason and a Retry that resumes.
  */
 @Composable
-private fun VoiceModelRow(model: VoiceModel, state: AsrModels.State, onDownload: () -> Unit, onChange: () -> Unit) {
+private fun VoiceModelRow(model: VoiceModel, state: DownloadState, onDownload: () -> Unit, onChange: () -> Unit) {
     val colors = ValetTheme.colors
     val total = model.downloadBytes
     Column(
@@ -197,9 +198,9 @@ private fun VoiceModelRow(model: VoiceModel, state: AsrModels.State, onDownload:
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Label(model.title, 15.sp, colors.text, FontWeight.SemiBold)
                 when (state) {
-                    AsrModels.State.Installed -> Label("${mb(total)} · works offline", 13.sp, colors.textMuted)
-                    is AsrModels.State.Downloading -> Label("Downloading · ${mb(state.done)} of ${mb(total)}", 13.sp, colors.textMuted)
-                    is AsrModels.State.Failed -> {
+                    DownloadState.Installed -> Label("${mb(total)} · works offline", 13.sp, colors.textMuted)
+                    is DownloadState.Downloading -> Label("Downloading · ${mb(state.done)} of ${mb(total)}", 13.sp, colors.textMuted)
+                    is DownloadState.Failed -> {
                         Label(state.message, 13.sp, colors.recording)
                         // Say the bytes are kept, so Retry doesn't look like starting over.
                         if (state.done > 0) Label("${mb(state.done)} of ${mb(total)} saved", 13.sp, colors.textMuted)
@@ -208,8 +209,8 @@ private fun VoiceModelRow(model: VoiceModel, state: AsrModels.State, onDownload:
                 }
             }
             when (state) {
-                AsrModels.State.Missing -> PillButton("Download", onDownload)
-                is AsrModels.State.Failed -> PillButton("Retry", onDownload)
+                DownloadState.Missing -> PillButton("Download", onDownload)
+                is DownloadState.Failed -> PillButton("Retry", onDownload)
                 else -> Row(
                     modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onChange).padding(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -219,8 +220,8 @@ private fun VoiceModelRow(model: VoiceModel, state: AsrModels.State, onDownload:
             }
         }
         when (state) {
-            is AsrModels.State.Downloading -> ProgressBar(state.fraction())
-            is AsrModels.State.Failed -> if (state.done > 0) ProgressBar(state.done.toFloat() / total)
+            is DownloadState.Downloading -> ProgressBar(state.fraction())
+            is DownloadState.Failed -> if (state.done > 0) ProgressBar(state.done.toFloat() / total)
             else -> Unit
         }
     }
