@@ -1,17 +1,13 @@
 package com.jossephus.valet
 
-import android.Manifest
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.os.Bundle
 import android.provider.Settings
 import android.view.inputmethod.InputMethodManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
-import androidx.core.content.ContextCompat
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -28,11 +24,6 @@ import com.jossephus.valet.ui.theme.ValetTheme
 
 class MainActivity : ComponentActivity() {
     private val viewModel: DictationViewModel by viewModels()
-
-    private val micPermission =
-        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            if (granted) viewModel.toggle()
-        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -68,7 +59,6 @@ class MainActivity : ComponentActivity() {
                     )
                     Screen.Home -> DictationScreen(
                         viewModel = viewModel,
-                        onMic = ::onMic,
                         onEnableKeyboard = onEnableKeyboard,
                         onPickKeyboard = onPickKeyboard,
                         onChangeModel = {
@@ -99,14 +89,6 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (intent.getStringExtra(EXTRA_SCREEN) == SCREEN_SETTINGS) openSettings.tryEmit(Unit)
-    }
-
-    private fun onMic() {
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-            viewModel.toggle()
-        } else {
-            micPermission.launch(Manifest.permission.RECORD_AUDIO)
-        }
     }
 
     companion object {

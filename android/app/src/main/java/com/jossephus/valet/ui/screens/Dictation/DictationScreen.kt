@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -19,7 +18,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.getValue
@@ -30,22 +28,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.res.painterResource
 import com.jossephus.valet.R
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jossephus.valet.service.asr.AsrEngine
-import com.jossephus.valet.service.asr.AsrModels
 import com.jossephus.valet.service.asr.DownloadState
 import com.jossephus.valet.service.asr.VoiceModel
 import com.jossephus.valet.ui.screens.Label
@@ -59,21 +51,20 @@ import com.jossephus.valet.ui.screens.rememberKeyboardStatus
 import com.jossephus.valet.ui.theme.ValetTheme
 
 /**
- * Home, after onboarding: a field to try the keyboard, a live recognition test
- * and its transcript, and the voice model. Setup only comes back as a banner
- * when Valet is turned off or another keyboard is picked. Laid out as on the
- * Wereket board ("Valet — Amharic keyboard", 14 · Home and 15 · needs attention).
+ * Home, after onboarding: one field to try the keyboard in, typing or talking
+ * (the keyboard's own logo key does the talking, so there's no second mic
+ * here), and the voice model. Setup only comes back as a banner when Valet is
+ * turned off or another keyboard is picked. Laid out as on the Wereket board
+ * ("Valet — Amharic keyboard", 14 · Home and 15 · needs attention).
  */
 @Composable
 fun DictationScreen(
     viewModel: DictationViewModel,
-    onMic: () -> Unit,
     onEnableKeyboard: () -> Unit,
     onPickKeyboard: () -> Unit,
     onChangeModel: () -> Unit,
     onSettings: () -> Unit,
 ) {
-    val state by viewModel.state.collectAsStateWithLifecycle()
     val engine by viewModel.engine.collectAsStateWithLifecycle()
     val models by viewModel.models.collectAsStateWithLifecycle()
     val model by viewModel.model.collectAsStateWithLifecycle()
@@ -111,44 +102,10 @@ fun DictationScreen(
             !keyboard.selected -> Attention("Valet isn’t your keyboard", "Another keyboard was picked", "Switch", onPickKeyboard)
         }
 
-        TryField(Modifier.padding(top = 28.dp))
+        TryField(Modifier.padding(top = 24.dp))
+        Hints(voiceReady = models == DownloadState.Installed, Modifier.padding(top = 14.dp, start = 4.dp))
 
-        TalkCard(
-            listening = state.listening,
-            stopping = state.stopping,
-            stopOnEndOfUtterance = state.stopOnEndOfUtterance,
-            onMic = { if (models == DownloadState.Installed) onMic() else viewModel.downloadModels() },
-            onToggleStop = { viewModel.setStopOnEndOfUtterance(!state.stopOnEndOfUtterance) },
-            modifier = Modifier.padding(top = 28.dp),
-        )
-
-        Row(Modifier.fillMaxWidth().padding(top = 32.dp), verticalAlignment = Alignment.CenterVertically) {
-            SectionLabel("TRANSCRIPT")
-            Spacer(Modifier.weight(1f))
-            Label("Clear", 13.sp, colors.accent, FontWeight.SemiBold, Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = viewModel::clear).padding(6.dp))
-        }
-        BasicText(
-            buildAnnotatedString {
-                append(state.committed)
-                withStyle(SpanStyle(color = colors.textMuted, textDecoration = TextDecoration.Underline)) { append(state.partial) }
-                if (state.committed.isEmpty() && state.partial.isEmpty()) {
-                    withStyle(SpanStyle(color = colors.textMuted)) { append("Recognized text appears here.") }
-                }
-            },
-            style = TextStyle(color = colors.text, fontSize = 22.sp, lineHeight = 36.sp, fontWeight = FontWeight.Medium),
-            modifier = Modifier.fillMaxWidth().heightIn(min = 96.dp).padding(top = 8.dp),
-        )
-        state.stats?.let { stats ->
-            Label(
-                "%.1f s audio · %.0f× realtime · last push %.0f ms".format(stats.audioSeconds, stats.speedup, stats.lastPushMillis),
-                13.sp,
-                colors.textMuted,
-            )
-        }
-        state.lastEou?.let { Label("end-of-turn p=%.2f at %.1f s".format(it.p, it.at), 12.sp, colors.textMuted) }
-        state.error?.let { Label(it, 13.sp, colors.recording) }
-
-        SectionLabel("VOICE MODEL", Modifier.padding(top = 28.dp, bottom = 10.dp))
+        SectionLabel("VOICE MODEL", Modifier.padding(top = 32.dp, bottom = 10.dp))
         VoiceModelRow(model, models, onDownload = viewModel::downloadModels, onChange = onChangeModel)
     }
 }
@@ -227,85 +184,58 @@ private fun VoiceModelRow(model: VoiceModel, state: DownloadState, onDownload: (
     }
 }
 
+/** The scratch field: the keyboard opens on it, and both typing and talking land here. */
 @Composable
 private fun TryField(modifier: Modifier) {
     val colors = ValetTheme.colors
     var scratch by remember { mutableStateOf("") }
-    BasicTextField(
-        value = scratch,
-        onValueChange = { scratch = it },
-        textStyle = TextStyle(color = colors.text, fontSize = 18.sp, fontWeight = FontWeight.Medium),
-        cursorBrush = SolidColor(colors.accent),
-        modifier = modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(16.dp))
-            .background(colors.background).padding(horizontal = 18.dp, vertical = 16.dp),
-        decorationBox = { inner ->
-            Box(contentAlignment = Alignment.CenterStart) {
-                if (scratch.isEmpty()) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Label("እዚህ ይሞክሩ — try it here", 17.sp, colors.textMuted, modifier = Modifier.weight(1f))
-                        Label("selam → ", 13.sp, colors.textMuted, FontWeight.SemiBold)
-                        Label("ሰላም", 15.sp, colors.accent, FontWeight.SemiBold)
-                    }
+    Box(modifier.fillMaxWidth()) {
+        BasicTextField(
+            value = scratch,
+            onValueChange = { scratch = it },
+            textStyle = TextStyle(color = colors.text, fontSize = 22.sp, lineHeight = 34.sp, fontWeight = FontWeight.Medium),
+            cursorBrush = SolidColor(colors.accent),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp).clip(RoundedCornerShape(20.dp))
+                .background(colors.background).padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 44.dp),
+            decorationBox = { inner ->
+                Box {
+                    if (scratch.isEmpty()) Label("እዚህ ይሞክሩ — try Valet here", 20.sp, colors.textMuted, FontWeight.Medium)
+                    inner()
                 }
-                inner()
-            }
-        },
-    )
-}
-
-/** The evergreen card: the logo starts and stops a live recognition test. */
-@Composable
-private fun TalkCard(
-    listening: Boolean,
-    stopping: Boolean,
-    stopOnEndOfUtterance: Boolean,
-    onMic: () -> Unit,
-    onToggleStop: () -> Unit,
-    modifier: Modifier,
-) {
-    val colors = ValetTheme.colors
-    Row(
-        modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(colors.accent).padding(22.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(20.dp),
-    ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier.size(72.dp).clip(CircleShape).background(Color.White).clickable(enabled = !stopping, onClick = onMic),
-        ) {
-            if (listening) Label("■", 26.sp, colors.recording) else Logo(40.dp, colors.accent)
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            },
+        )
+        if (scratch.isNotEmpty()) {
             Label(
-                when {
-                    stopping -> "Finishing…"
-                    listening -> "Listening.\nSpeak Amharic."
-                    else -> "Tap to talk.\nTest it here."
-                },
-                19.sp,
-                colors.onAccent,
-                FontWeight.ExtraBold,
+                "Clear",
+                13.sp,
+                colors.accent,
+                FontWeight.SemiBold,
+                Modifier.align(Alignment.BottomEnd).padding(10.dp).clip(RoundedCornerShape(8.dp))
+                    .clickable { scratch = "" }.padding(horizontal = 8.dp, vertical = 6.dp),
             )
-            Row(
-                modifier = Modifier.clip(RoundedCornerShape(50)).clickable(onClick = onToggleStop),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Switch(stopOnEndOfUtterance)
-                Label("Stop at end of sentence", 13.sp, colors.onAccent.copy(alpha = 0.85f))
-            }
         }
     }
 }
 
+/** How to type and how to talk, so the field needs no buttons of its own. */
 @Composable
-private fun Switch(on: Boolean) {
-    val track = Color.White.copy(alpha = if (on) 0.55f else 0.3f)
-    Box(
-        contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart,
-        modifier = Modifier.width(30.dp).height(18.dp).clip(RoundedCornerShape(50)).background(track).padding(2.dp),
-    ) {
-        Box(Modifier.size(14.dp).clip(CircleShape).background(Color.White))
+private fun Hints(voiceReady: Boolean, modifier: Modifier) {
+    val colors = ValetTheme.colors
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Label("Type", 13.sp, colors.text, FontWeight.SemiBold, Modifier.width(40.dp))
+            Label("selam → ", 13.sp, colors.textMuted, FontWeight.SemiBold)
+            Label("ሰላም", 15.sp, colors.accent, FontWeight.SemiBold)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Label("Talk", 13.sp, colors.text, FontWeight.SemiBold, Modifier.width(40.dp))
+            if (voiceReady) {
+                Label("tap", 13.sp, colors.textMuted)
+                Logo(16.dp, colors.accent)
+                Label("on the keyboard", 13.sp, colors.textMuted)
+            } else {
+                Label("once the voice model is downloaded", 13.sp, colors.textMuted)
+            }
+        }
     }
 }
-
