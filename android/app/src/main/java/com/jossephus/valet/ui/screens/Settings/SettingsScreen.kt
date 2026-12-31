@@ -35,7 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.jossephus.valet.service.asr.AsrModels
+import com.jossephus.valet.service.asr.VoiceModels
 import com.jossephus.valet.service.words.Dictionaries
 import com.jossephus.valet.ui.screens.PillButton
 import com.jossephus.valet.service.asr.DownloadState
@@ -102,7 +102,7 @@ fun SettingsScreen(viewModel: DictationViewModel, onChangeModel: () -> Unit, onB
         }
         Section("VOICE") {
             Row(
-                modifier = Modifier.fillMaxWidth().clickable(onClick = onChangeModel).padding(horizontal = 18.dp, vertical = 15.dp),
+                modifier = Modifier.fillMaxWidth().clickable(enabled = VoiceModels.choosable, onClick = onChangeModel).padding(horizontal = 18.dp, vertical = 15.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 TwoLines(
@@ -110,7 +110,7 @@ fun SettingsScreen(viewModel: DictationViewModel, onChangeModel: () -> Unit, onB
                     if (models == DownloadState.Installed) "${mb(model.downloadBytes)} · works offline" else "${mb(model.downloadBytes)} · not downloaded yet",
                     Modifier.weight(1f),
                 )
-                Label("Change ›", 13.sp, colors.accent, FontWeight.SemiBold)
+                if (VoiceModels.choosable) Label("Change ›", 13.sp, colors.accent, FontWeight.SemiBold)
             }
             Divider()
             ToggleRow("Stop at end of sentence", "After a tap on the logo. Off: listens until you tap ✓", settings.stopOnTap) { on ->

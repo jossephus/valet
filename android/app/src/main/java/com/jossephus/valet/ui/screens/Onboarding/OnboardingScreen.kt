@@ -132,7 +132,7 @@ private fun ModelStep(viewModel: DictationViewModel, onDownload: () -> Unit, onS
     val picked by viewModel.model.collectAsStateWithLifecycle()
     Step(
         number = 2,
-        title = "Pick a voice",
+        title = if (VoiceModels.choosable) "Pick a voice" else "Add voice typing",
         body = "Speech is turned into text on your phone. Download a model once and voice typing works offline.",
         primary = "Download and continue" to onDownload,
         secondary = "Skip, I’ll just type" to onSkip,

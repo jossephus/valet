@@ -72,5 +72,8 @@ object VoiceModels {
     val ALL: List<VoiceModel> = listOf(TINYASR_AMHARIC)
     val DEFAULT: VoiceModel = TINYASR_AMHARIC
 
+    /** "Change" and the radio buttons only show once there's more than one to pick from. */
+    val choosable: Boolean get() = ALL.size > 1
+
     fun byId(id: String?): VoiceModel? = ALL.firstOrNull { it.id == id }
 }

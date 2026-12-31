@@ -83,15 +83,15 @@ fun ModelList(models: List<VoiceModel>, picked: VoiceModel, onPick: (VoiceModel)
             if (index > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(colors.keySpecial))
             val on = model == picked
             Row(
-                modifier = Modifier.fillMaxWidth().background(if (on) colors.accentTint else Color.Transparent)
-                    .clickable { onPick(model) }.padding(horizontal = 18.dp, vertical = 16.dp),
+                modifier = Modifier.fillMaxWidth().background(if (on && models.size > 1) colors.accentTint else Color.Transparent)
+                    .clickable(enabled = models.size > 1) { onPick(model) }.padding(horizontal = 18.dp, vertical = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Label(model.languageName, 15.sp, colors.text, FontWeight.SemiBold)
                     Label("${model.engine} · ${mb(model.downloadBytes)} · ${model.license}", 13.sp, colors.textMuted)
                 }
-                Radio(on)
+                if (models.size > 1) Radio(on)
             }
         }
     }

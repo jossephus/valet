@@ -40,6 +40,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jossephus.valet.service.asr.AsrEngine
 import com.jossephus.valet.service.asr.DownloadState
 import com.jossephus.valet.service.asr.VoiceModel
+import com.jossephus.valet.service.asr.VoiceModels
 import com.jossephus.valet.ui.screens.Label
 import com.jossephus.valet.ui.screens.Logo
 import com.jossephus.valet.ui.screens.PillButton
@@ -168,7 +169,7 @@ private fun VoiceModelRow(model: VoiceModel, state: DownloadState, onDownload: (
             when (state) {
                 DownloadState.Missing -> PillButton("Download", onDownload)
                 is DownloadState.Failed -> PillButton("Retry", onDownload)
-                else -> Row(
+                else -> if (VoiceModels.choosable) Row(
                     modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onChange).padding(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
