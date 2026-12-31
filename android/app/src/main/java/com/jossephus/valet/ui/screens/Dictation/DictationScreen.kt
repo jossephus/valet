@@ -1,5 +1,6 @@
 package com.jossephus.valet.ui.screens.Dictation
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -30,6 +31,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.res.painterResource
+import com.jossephus.valet.R
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
@@ -66,6 +70,7 @@ fun DictationScreen(
     onEnableKeyboard: () -> Unit,
     onPickKeyboard: () -> Unit,
     onChangeModel: () -> Unit,
+    onSettings: () -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val engine by viewModel.engine.collectAsStateWithLifecycle()
@@ -79,7 +84,18 @@ fun DictationScreen(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Logo(22.dp, colors.accent)
-            Label("Valet", 15.sp, colors.text, FontWeight.Bold)
+            Label("Valet", 15.sp, colors.text, FontWeight.Bold, Modifier.weight(1f))
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.size(36.dp).clip(CircleShape).background(colors.background).clickable(onClick = onSettings),
+            ) {
+                Image(
+                    painter = painterResource(R.drawable.ic_settings),
+                    contentDescription = "Settings",
+                    colorFilter = ColorFilter.tint(colors.text),
+                    modifier = Modifier.size(18.dp),
+                )
+            }
         }
         Row(
             modifier = Modifier.padding(top = 14.dp),

@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.jossephus.valet.service.asr.AsrEngine
 import com.jossephus.valet.service.asr.AsrModels
 import com.jossephus.valet.service.asr.VoiceModel
+import com.jossephus.valet.settings.ValetSettings
 import com.jossephus.valet.service.asr.AsrEvent
 import com.jossephus.valet.service.asr.AsrText
 import com.jossephus.valet.service.asr.Dictation
@@ -39,6 +40,11 @@ class DictationViewModel(application: Application) : AndroidViewModel(applicatio
     private var dictation: Dictation? = null
 
     init {
+        _state.update { it.copy(stopOnEndOfUtterance = ValetSettings.read(application).stopOnTap) }
+        // Follow changes made on the Settings screen.
+        viewModelScope.launch {
+            ValetSettings.state.collect { settings -> _state.update { it.copy(stopOnEndOfUtterance = settings.stopOnTap) } }
+        }
         viewModelScope.launch {
             AsrModels.refresh(getApplication())
             // Load as soon as the files are there: now, or when a download finishes.
@@ -65,7 +71,11 @@ class DictationViewModel(application: Application) : AndroidViewModel(applicatio
         dictation = AsrEngine.startDictation(getApplication(), viewModelScope, options, Listener())
     }
 
-    fun setStopOnEndOfUtterance(enabled: Boolean) = _state.update { it.copy(stopOnEndOfUtterance = enabled) }
+    /** The talk card's switch is the same setting as a tap on the keyboard's logo. */
+    fun setStopOnEndOfUtterance(enabled: Boolean) {
+        ValetSettings.update(getApplication()) { it.copy(stopOnTap = enabled) }
+        _state.update { it.copy(stopOnEndOfUtterance = enabled) }
+    }
 
     fun clear() = _state.update { it.copy(committed = "", partial = "", stats = null, lastEou = null) }
 

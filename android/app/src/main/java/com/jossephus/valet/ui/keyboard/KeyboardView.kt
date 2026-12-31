@@ -33,6 +33,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -72,6 +73,7 @@ data class KeyboardUiState(
     val amharicLayout: AmharicLayout = AmharicLayout.Phonetic,
     /** Syllable picker: the consonant just tapped, whose vowel forms the top row offers. */
     val pendingSyllable: Char? = null,
+    val feedback: KeyFeedback = KeyFeedback(),
 ) {
     val amharic: Boolean get() = language == KeyboardLanguage.Amharic
 
@@ -104,6 +106,9 @@ interface KeyboardActions {
 
     fun onOpenApp()
 
+    /** Opens the app on its Settings screen. */
+    fun onOpenSettings()
+
     fun onToggleLanguage()
 
     fun onToggleAmharicLayout()
@@ -133,6 +138,7 @@ fun KeyboardView(state: KeyboardUiState, bottomInsetPx: Int, actions: KeyboardAc
     val colors = ValetTheme.colors
     val bottomInset = with(LocalDensity.current) { bottomInsetPx.toDp() }
     var page by remember { mutableStateOf(KeyboardPage.Letters) }
+    CompositionLocalProvider(LocalKeyFeedback provides state.feedback) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -159,6 +165,7 @@ fun KeyboardView(state: KeyboardUiState, bottomInsetPx: Int, actions: KeyboardAc
                 KeyboardPage.Menu -> MenuPanel(state, actions, onBack = { page = KeyboardPage.Letters })
             }
         }
+    }
     }
 }
 
@@ -333,10 +340,10 @@ private fun SyllableGrid(state: KeyboardUiState, actions: KeyboardActions, onPag
             if (pending != null) {
                 val forms = Ethiopic.forms(pending)
                 forms.forEach { form ->
-                    Key(form, special = true, fontSize = if (forms.size > 8) 18.sp else 22.sp) { actions.onSyllableForm(form) }
+                    Key(form, special = true, bubble = true, fontSize = if (forms.size > 8) 18.sp else 22.sp) { actions.onSyllableForm(form) }
                 }
             } else {
-                Layouts.geezPunctuation.forEach { mark -> Key(mark, special = true) { actions.onText(mark) } }
+                Layouts.geezPunctuation.forEach { mark -> Key(mark, special = true, bubble = true) { actions.onText(mark) } }
             }
         }
         KeyRow { Layouts.syllables[0].forEach { SyllableKey(it, actions) } }
@@ -461,9 +468,9 @@ private fun MenuPanel(state: KeyboardUiState, actions: KeyboardActions, onBack: 
             }
         }
         KeyRow {
-            Key("Open Valet", fontSize = 15.sp, special = true) {
+            Key("Settings", fontSize = 15.sp, special = true) {
                 onBack()
-                actions.onOpenApp()
+                actions.onOpenSettings()
             }
             val layout = when (state.amharicLayout) {
                 AmharicLayout.Phonetic -> "Amharic: phonetic"

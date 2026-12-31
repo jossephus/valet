@@ -32,6 +32,9 @@ import androidx.savedstate.SavedStateRegistry
 import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import com.jossephus.valet.settings.Settings
+import com.jossephus.valet.settings.ValetSettings
+import com.jossephus.valet.ui.keyboard.KeyFeedback
 import com.jossephus.valet.service.asr.AsrEngine
 import com.jossephus.valet.service.asr.AsrEvent
 import com.jossephus.valet.service.asr.Dictation
@@ -91,6 +94,7 @@ class ValetInputMethodService :
     /** Phonetic Amharic: the Latin keystrokes of the word being composed. */
     private val phonetic = StringBuilder()
     private val prefs by lazy { getSharedPreferences(PREFS, MODE_PRIVATE) }
+    private var settings = Settings()
 
     override fun onCreate() {
         super.onCreate()
@@ -98,7 +102,7 @@ class ValetInputMethodService :
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
         uiState = uiState.copy(
             language = enumPref(PREF_LANGUAGE, KeyboardLanguage.English),
-            amharicLayout = enumPref(PREF_AMHARIC_LAYOUT, AmharicLayout.Phonetic),
+            amharicLayout = ValetSettings.read(this).amharicLayout,
         )
         scope.launch {
             AsrEngine.state.collectLatest { state ->
@@ -163,7 +167,15 @@ class ValetInputMethodService :
         super.onStartInputView(info, restarting)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
         phonetic.clear()
-        uiState = uiState.copy(enterLabel = enterLabel(info), shift = ShiftState.Off, pendingSyllable = null)
+        // Settings may have changed in the app since the keyboard was last open.
+        settings = ValetSettings.read(this)
+        uiState = uiState.copy(
+            enterLabel = enterLabel(info),
+            shift = ShiftState.Off,
+            pendingSyllable = null,
+            amharicLayout = settings.amharicLayout,
+            feedback = KeyFeedback(vibrate = settings.vibrate, sound = settings.sound, bubble = settings.keyBubble),
+        )
         updateAutoCaps()
         // Warm the model while the user decides what to say.
         scope.launch { runCatching { AsrEngine.ensureLoaded(this@ValetInputMethodService) } }
@@ -220,7 +232,7 @@ class ValetInputMethodService :
             current.stop()
             uiState = uiState.copy(stopping = true)
         } else {
-            current.stopOnEndOfUtterance = true
+            current.stopOnEndOfUtterance = settings.stopOnTap
         }
     }
 
@@ -279,6 +291,14 @@ class ValetInputMethodService :
         startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
+    override fun onOpenSettings() {
+        startActivity(
+            Intent(this, MainActivity::class.java)
+                .putExtra(MainActivity.EXTRA_SCREEN, MainActivity.SCREEN_SETTINGS)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+        )
+    }
+
     override fun onToggleLanguage() {
         finishAmharicComposing()
         val next = if (uiState.amharic) KeyboardLanguage.English else KeyboardLanguage.Amharic
@@ -293,7 +313,8 @@ class ValetInputMethodService :
             AmharicLayout.Phonetic -> AmharicLayout.Syllables
             AmharicLayout.Syllables -> AmharicLayout.Phonetic
         }
-        prefs.edit().putString(PREF_AMHARIC_LAYOUT, next.name).apply()
+        ValetSettings.update(this) { it.copy(amharicLayout = next) }
+        settings = settings.copy(amharicLayout = next)
         // Picking a layout means wanting to type Amharic now.
         prefs.edit().putString(PREF_LANGUAGE, KeyboardLanguage.Amharic.name).apply()
         uiState = uiState.copy(amharicLayout = next, language = KeyboardLanguage.Amharic, shift = ShiftState.Off)
@@ -436,9 +457,8 @@ class ValetInputMethodService :
 
     private companion object {
         const val DOUBLE_TAP_MS = 400L
-        const val PREFS = "keyboard"
+        const val PREFS = ValetSettings.PREFS
         const val PREF_LANGUAGE = "language"
-        const val PREF_AMHARIC_LAYOUT = "amharic_layout"
     }
 
     private inner class InputConnectionSink : TextSink {
