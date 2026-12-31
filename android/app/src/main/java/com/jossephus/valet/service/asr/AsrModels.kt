@@ -9,6 +9,7 @@ import java.net.URL
 import java.net.UnknownHostException
 import java.security.MessageDigest
 import java.util.zip.GZIPInputStream
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -21,39 +22,19 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * The model files, downloaded on first use into `filesDir/models` instead of
- * shipping in the APK (~44 MB that every update would otherwise re-download,
- * and that sat on the phone twice: once in the APK, once copied out for
- * tinyasr, which needs real paths).
+ * Downloads and tracks the picked [VoiceModel], into `filesDir/models`,
+ * instead of shipping it in the APK (~44 MB that every update would otherwise
+ * re-download).
  *
- * Files come gzipped from Hugging Face, pinned to [REVISION] so an upstream
- * change can't hand the app a model its native code doesn't understand. Each
- * is checked against its SHA-256 before use; a `.ok` marker records that, so
- * later launches only compare sizes.
+ * Each file is checked against its SHA-256 before use; a `.ok` marker records
+ * that, so later launches only compare sizes. Files from every model share the
+ * directory (see [ModelFile]), so switching back to a model already downloaded
+ * costs nothing.
  */
 object AsrModels {
-    const val ASR = "am.tzf"
-    const val VAD = "silero_vad.onnx"
-    const val PARA = "tinypar.tpar"
-
-    /** TelegramMessenger/TinyASR commit the checksums below were taken from. */
-    const val REVISION = "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239"
-    private const val BASE_URL = "https://huggingface.co/TelegramMessenger/TinyASR/resolve/$REVISION/models"
     private const val DIR = "models"
-
-    data class Spec(val name: String, val sha256: String, val bytes: Long, val gzBytes: Long) {
-        val url: String get() = "$BASE_URL/$name.gz"
-    }
-
-    val SPECS: List<Spec> =
-        listOf(
-            Spec(ASR, "a055c0c0e7b50a5ee20f1a7185f8da096138e3f6f863abac93cb2eae8f4b59e6", 41_182_851, 36_730_123),
-            Spec(VAD, "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31", 2_204_103, 1_936_861),
-            Spec(PARA, "0a1d94dd4580a67ba3a38946ff66681e2640bf02e411604410a12b6103896ac9", 809_036, 714_826),
-        )
-
-    /** Compressed size of everything, for "Download (39 MB)". */
-    val DOWNLOAD_BYTES: Long = SPECS.sumOf { it.gzBytes }
+    private const val PREFS = "voice"
+    private const val KEY_MODEL = "model"
 
     sealed interface State {
         /** Not checked yet (first launch of the process). */
@@ -69,56 +50,95 @@ object AsrModels {
         data class Failed(val message: String, val done: Long, val total: Long) : State
     }
 
-    data class Paths(val asr: File, val vad: File, val para: File)
-
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var job: Job? = null
 
+    private val _selected = MutableStateFlow(VoiceModels.DEFAULT)
+    @Volatile private var selectionRead = false
+
     private val _state = MutableStateFlow<State>(State.Unknown)
+
+    /** Download state of the [selected] model. */
     val state: StateFlow<State> = _state.asStateFlow()
+
+    /** The picked model; read [selected] (with a context) first so the saved pick is loaded. */
+    val selectedFlow: StateFlow<VoiceModel> = _selected.asStateFlow()
+
+    /** The model the user picked, or [VoiceModels.DEFAULT]. */
+    fun selected(context: Context): VoiceModel {
+        if (!selectionRead) {
+            val id = prefs(context).getString(KEY_MODEL, null)
+            VoiceModels.byId(id)?.let { _selected.value = it }
+            selectionRead = true
+        }
+        return _selected.value
+    }
+
+    /**
+     * Picks [model] for dictation. A download of the previous pick stops (its
+     * part files stay, so picking it again resumes); [AsrEngine] swaps models
+     * on its next load.
+     */
+    fun select(context: Context, model: VoiceModel) {
+        if (selected(context) == model) return
+        job?.cancel()
+        prefs(context).edit().putString(KEY_MODEL, model.id).apply()
+        _selected.value = model
+        _state.value = State.Unknown
+        scope.launch { refresh(context) }
+    }
+
+    /** Whether [model]'s files are all on disk and verified. */
+    fun isInstalled(context: Context, model: VoiceModel) = ModelFiles(dir(context)).allInstalled(model.files)
 
     /** Updates [state] from what's on disk. Hashes files once if they predate the `.ok` markers. */
     suspend fun refresh(context: Context) {
         if (_state.value is State.Downloading) return
-        val installed = withContext(Dispatchers.IO) { ModelFiles(dir(context)).allInstalled(SPECS) }
-        _state.value = if (installed) State.Installed else State.Missing
+        val model = selected(context)
+        val installed = withContext(Dispatchers.IO) { isInstalled(context, model) }
+        if (model == _selected.value) _state.value = if (installed) State.Installed else State.Missing
     }
 
-    /** Starts (or resumes) the download unless one is running or everything is installed. */
+    /** Starts (or resumes) downloading the selected model unless that's running or done. */
     fun download(context: Context) {
         if (job?.isActive == true || _state.value == State.Installed) return
+        val model = selected(context)
         val files = ModelFiles(dir(context))
         job = scope.launch {
-            val total = DOWNLOAD_BYTES
+            val total = model.downloadBytes
             try {
                 var finished = 0L
-                for (spec in SPECS) {
-                    if (!files.isInstalled(spec)) {
-                        files.install(spec, ::httpFetch) { partBytes ->
+                for (file in model.files) {
+                    if (!files.isInstalled(file)) {
+                        files.install(file, ::httpFetch) { partBytes ->
                             ensureActive()
                             _state.value = State.Downloading(finished + partBytes, total)
                         }
                     }
-                    finished += spec.gzBytes
+                    finished += file.gzBytes
                 }
                 _state.value = State.Installed
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                val done = SPECS.sumOf { spec -> if (files.isInstalled(spec)) spec.gzBytes else files.partBytes(spec) }
+                val done = model.files.sumOf { file -> if (files.isInstalled(file)) file.gzBytes else files.partBytes(file) }
                 _state.value = State.Failed(describe(e), done, total)
             }
         }
     }
 
-    /** Paths to the installed models; throws [IOException] if they aren't all there. */
+    /** Local paths of [model]'s files; throws [ModelsMissingException] if any isn't installed. */
     @Throws(IOException::class)
-    fun paths(context: Context): Paths {
+    fun require(context: Context, model: VoiceModel): ModelFiles {
         val files = ModelFiles(dir(context))
-        if (!files.allInstalled(SPECS)) {
-            _state.value = State.Missing
-            throw ModelsMissingException()
+        if (!files.allInstalled(model.files)) {
+            if (model == _selected.value) _state.value = State.Missing
+            throw ModelsMissingException(model)
         }
-        return Paths(files.target(ASR), files.target(VAD), files.target(PARA))
+        return files
     }
+
+    private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     private fun dir(context: Context) = File(context.applicationContext.filesDir, DIR).apply { mkdirs() }
 
@@ -162,7 +182,7 @@ object AsrModels {
     private const val TIMEOUT_MS = 20_000
 }
 
-class ModelsMissingException : IOException("Amharic model not downloaded")
+class ModelsMissingException(model: VoiceModel) : IOException("${model.title} not downloaded")
 
 class ChecksumException(name: String) : IOException("$name failed its checksum")
 
@@ -177,20 +197,23 @@ class Fetched(val body: InputStream, val resumed: Boolean)
 class ModelFiles(private val dir: File) {
     fun target(name: String) = File(dir, name)
 
-    private fun marker(spec: AsrModels.Spec) = File(dir, "${spec.name}.ok")
+    private fun marker(spec: ModelFile) = File(dir, "${spec.name}.ok")
 
-    private fun part(spec: AsrModels.Spec) = File(dir, "${spec.name}.gz.part")
+    private fun part(spec: ModelFile) = File(dir, "${spec.name}.gz.part")
 
-    fun partBytes(spec: AsrModels.Spec): Long = part(spec).length()
+    fun partBytes(spec: ModelFile): Long = part(spec).length()
 
-    fun allInstalled(specs: List<AsrModels.Spec>) = specs.all(::isInstalled)
+    fun allInstalled(files: List<ModelFile>) = files.all(::isInstalled)
+
+    /** Path of an installed [file]. */
+    fun path(file: ModelFile): String = target(file.name).path
 
     /**
      * Installed means the right size and a marker for this checksum. A file of
      * the right size without a marker (copied out of an older APK) is hashed
      * once, so upgrading from a bundled build doesn't download anything.
      */
-    fun isInstalled(spec: AsrModels.Spec): Boolean {
+    fun isInstalled(spec: ModelFile): Boolean {
         val file = target(spec.name)
         if (file.length() != spec.bytes) return false
         val marker = marker(spec)
@@ -201,7 +224,7 @@ class ModelFiles(private val dir: File) {
     }
 
     /** Downloads (resuming any part file), unpacks, verifies and installs [spec]. */
-    fun install(spec: AsrModels.Spec, fetch: (url: String, from: Long) -> Fetched, onProgress: (Long) -> Unit) {
+    fun install(spec: ModelFile, fetch: (url: String, from: Long) -> Fetched, onProgress: (Long) -> Unit) {
         val part = part(spec)
         val have = part.length()
         // A part file at full size only needs unpacking; a request from its end would just fail.

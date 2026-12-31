@@ -18,7 +18,7 @@ class ModelFilesTest {
     private val content = ByteArray(200_000) { (it * 31 % 251).toByte() }
     private val gz = ByteArrayOutputStream().also { out -> GZIPOutputStream(out).use { it.write(content) } }.toByteArray()
     private val sha = MessageDigest.getInstance("SHA-256").digest(content).joinToString("") { "%02x".format(it) }
-    private val spec = AsrModels.Spec("test.bin", sha, content.size.toLong(), gz.size.toLong())
+    private val spec = ModelFile("test.bin", "https://example.invalid/test.bin.gz", sha, content.size.toLong(), gz.size.toLong())
     private val dir: File = Files.createTempDirectory("models").toFile()
     private val files = ModelFiles(dir)
 

@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.jossephus.valet.service.asr.AsrEngine
 import com.jossephus.valet.service.asr.AsrModels
+import com.jossephus.valet.service.asr.VoiceModel
 import com.jossephus.valet.service.asr.AsrEvent
 import com.jossephus.valet.service.asr.AsrText
 import com.jossephus.valet.service.asr.Dictation
@@ -34,6 +35,7 @@ class DictationViewModel(application: Application) : AndroidViewModel(applicatio
     val state: StateFlow<DictationUiState> = _state.asStateFlow()
     val engine: StateFlow<AsrEngine.State> = AsrEngine.state
     val models: StateFlow<AsrModels.State> = AsrModels.state
+    val model: StateFlow<VoiceModel> = AsrModels.selectedFlow.also { AsrModels.selected(application) }
     private var dictation: Dictation? = null
 
     init {

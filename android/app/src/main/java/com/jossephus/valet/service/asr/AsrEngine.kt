@@ -47,18 +47,30 @@ object AsrEngine {
 
     // Confined to [dispatcher].
     private var models = 0L
+    private var loaded: VoiceModel? = null
     private var chunkMs = 0
 
-    /** Loads the models if needed; returns the native handle. Safe to call repeatedly. */
+    /**
+     * Loads the selected model if needed, replacing a different one loaded
+     * before; returns the native handle. Safe to call repeatedly. Freeing the
+     * old handle here is safe because a dictation holds this thread for its
+     * whole session, so none can be using it.
+     */
     suspend fun ensureLoaded(context: Context): Long =
         withContext(dispatcher) {
-            if (models != 0L) return@withContext models
+            val model = AsrModels.selected(context)
+            if (models != 0L && loaded == model) return@withContext models
+            if (models != 0L) {
+                NativeAsrBridge.nativeFree(models)
+                models = 0L
+                loaded = null
+            }
             _state.value = State.Loading
             try {
                 val started = SystemClock.elapsedRealtime()
-                val paths = AsrModels.paths(context.applicationContext)
                 val threads = pinToBigCores()
-                models = NativeAsrBridge.nativeLoad(paths.asr.path, paths.vad.path, paths.para?.path, threads)
+                models = load(AsrModels.require(context, model), model, threads)
+                loaded = model
                 chunkMs = NativeAsrBridge.nativeChunkMs(models)
                 val elapsed = SystemClock.elapsedRealtime() - started
                 Log.i(TAG, "tinyasr v${NativeAsrBridge.nativeVersion()} loaded in $elapsed ms, $threads threads")
@@ -95,6 +107,14 @@ object AsrEngine {
     }
 
     internal fun chunkMs(): Int = chunkMs
+
+    /** Language of the loaded model; only valid after [ensureLoaded], on [dispatcher]. */
+    internal fun language(): String = checkNotNull(loaded) { "no model loaded" }.language
+
+    private fun load(files: ModelFiles, model: VoiceModel, threads: Int): Long =
+        when (model) {
+            is TinyAsrModel -> NativeAsrBridge.nativeLoad(files.path(model.asr), files.path(model.vad), model.para?.let(files::path), threads)
+        }
 
     /**
      * Picks the cores whose cpu_capacity is within 10% of the largest (the

@@ -71,6 +71,7 @@ fun DictationScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val engine by viewModel.engine.collectAsStateWithLifecycle()
     val models by viewModel.models.collectAsStateWithLifecycle()
+    val model by viewModel.model.collectAsStateWithLifecycle()
     val keyboard = rememberKeyboardStatus()
     val colors = ValetTheme.colors
     Column(
@@ -90,7 +91,7 @@ fun DictationScreen(
             Label(engineLine(engine, models), 13.sp, colors.textMuted)
         }
         if (models != AsrModels.State.Installed && models != AsrModels.State.Unknown) {
-            ModelCard(models, onDownload = viewModel::downloadModels, modifier = Modifier.padding(top = 20.dp))
+            ModelCard(models, model.downloadBytes, onDownload = viewModel::downloadModels, modifier = Modifier.padding(top = 20.dp))
         }
 
         SectionLabel("SET UP", Modifier.padding(top = 32.dp, bottom = 4.dp))
@@ -178,9 +179,8 @@ private fun engineLine(state: AsrEngine.State, models: AsrModels.State): String 
  * (on failure) the reason and a retry that resumes where it stopped.
  */
 @Composable
-private fun ModelCard(state: AsrModels.State, onDownload: () -> Unit, modifier: Modifier) {
+private fun ModelCard(state: AsrModels.State, total: Long, onDownload: () -> Unit, modifier: Modifier) {
     val colors = ValetTheme.colors
-    val total = AsrModels.DOWNLOAD_BYTES
     val (done, line) = when (state) {
         is AsrModels.State.Downloading -> state.done to "${mb(state.done)} of ${mb(total)}"
         is AsrModels.State.Failed -> state.done to state.message

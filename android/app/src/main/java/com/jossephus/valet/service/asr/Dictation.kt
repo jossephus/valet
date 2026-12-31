@@ -16,7 +16,8 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 data class DictationOptions(
-    val language: String = "am",
+    /** Recognizer language; null means the loaded model's own. */
+    val language: String? = null,
     /** Beam width of the full-context passes; 0 = tinyasr's default (4). */
     val beam: Int = 0,
     val lowCpu: Boolean = false,
@@ -89,7 +90,7 @@ class Dictation internal constructor(
 
     @SuppressLint("MissingPermission") // Callers check RECORD_AUDIO; a SecurityException is reported.
     private suspend fun CoroutineScope.run(models: Long) {
-        val session = NativeAsrBridge.nativeSessionNew(models, options.language, options.beam, options.lowCpu)
+        val session = NativeAsrBridge.nativeSessionNew(models, options.language ?: AsrEngine.language(), options.beam, options.lowCpu)
         try {
             if (options.contextTitle != null) {
                 NativeAsrBridge.nativeSessionSetContext(session, options.contextTitle, null, null, 0f)
