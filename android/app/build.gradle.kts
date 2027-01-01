@@ -14,17 +14,15 @@ android {
         minSdk = 26
         targetSdk = 36
 
-        val major = (System.getenv("VERSION_MAJOR")?.toIntOrNull() ?: 0)
-        val minor = (System.getenv("VERSION_MINOR")?.toIntOrNull() ?: 1)
-        val patch = (System.getenv("VERSION_PATCH")?.toIntOrNull() ?: 0)
+        val major = System.getenv("VERSION_MAJOR")?.toIntOrNull() ?: 0
+        val minor = System.getenv("VERSION_MINOR")?.toIntOrNull() ?: 1
+        val patch = System.getenv("VERSION_PATCH")?.toIntOrNull() ?: 0
         val releaseBase = major * 10_000 + minor * 100 + patch
         versionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: (releaseBase * 1_000)
         versionName = System.getenv("VERSION_NAME") ?: "$major.$minor.$patch"
 
         // libvalet_jni.so is only built for arm64 (see native/build.zig).
-        ndk {
-            abiFilters += (System.getenv("ANDROID_ABI_FILTERS") ?: "arm64-v8a").split(',').map { it.trim() }
-        }
+        ndk { abiFilters += "arm64-v8a" }
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -63,18 +61,13 @@ android {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
     }
-    kotlinOptions {
-        jvmTarget = "11"
-    }
     buildFeatures {
         compose = true
     }
-    packaging {
-        jniLibs {
-            useLegacyPackaging = true
-        }
-    }
+    packaging { jniLibs.useLegacyPackaging = true }
 }
+
+kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_11) } }
 
 // The native library is produced outside Gradle (`make build`); fail early
 // with a pointer instead of crashing at runtime. Models aren't bundled: the
@@ -91,20 +84,18 @@ tasks.named("preBuild") { dependsOn(checkNativeInputs) }
 
 dependencies {
     implementation(libs.androidx.core.ktx)
-    implementation(libs.androidx.lifecycle.runtime.ktx)
+    implementation(libs.androidx.lifecycle.runtime)
     implementation(libs.androidx.lifecycle.runtime.compose)
-    implementation(libs.androidx.lifecycle.viewmodel.compose)
-    implementation(libs.androidx.savedstate.ktx)
+    implementation(libs.androidx.lifecycle.viewmodel)
+    implementation(libs.androidx.savedstate)
     implementation(libs.androidx.activity.compose)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.foundation)
-    implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.android)
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.ext.junit)
-    debugImplementation(libs.androidx.compose.ui.tooling)
 }

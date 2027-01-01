@@ -1,6 +1,7 @@
 package com.jossephus.valet.service.ime
 
 import android.content.Context
+import androidx.core.content.edit
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -23,10 +24,10 @@ class ClipboardStore(context: Context) {
     fun save(clips: List<Clip>) {
         val array = JSONArray()
         clips.forEach { array.put(JSONObject().put("text", it.text).put("at", it.at).put("pinned", it.pinned)) }
-        prefs.edit().putString(KEY, array.toString()).apply()
+        prefs.edit { putString(KEY, array.toString()) }
     }
 
-    fun clear() = prefs.edit().remove(KEY).apply()
+    fun clear() = prefs.edit { remove(KEY) }
 
     private companion object {
         const val KEY = "clips"

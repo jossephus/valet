@@ -21,6 +21,3 @@ dependencyResolutionManagement {
 
 rootProject.name = "valet"
 include(":app")
-include(":plugin-api")
-include(":plugins:rex")
- 

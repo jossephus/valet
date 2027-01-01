@@ -35,7 +35,6 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.jossephus.valet.MainActivity
 import com.jossephus.valet.service.asr.AsrEngine
 import com.jossephus.valet.service.asr.Dictation
-import com.jossephus.valet.settings.Settings
 import com.jossephus.valet.settings.ValetSettings
 import com.jossephus.valet.ui.keyboard.AmharicLayout
 import com.jossephus.valet.ui.keyboard.KeyFeedback
@@ -87,8 +86,7 @@ class ValetInputMethodService :
 
     /** Phonetic Amharic: the Latin keystrokes of the word being composed. */
     private val phonetic = StringBuilder()
-    private val prefs by lazy { getSharedPreferences(PREFS, MODE_PRIVATE) }
-    private var settings = Settings()
+    private val settings get() = ValetSettings.state.value
 
     private val suggestions by lazy { Suggestions(applicationContext, editor) }
     private val clipboard by lazy {
@@ -101,11 +99,7 @@ class ValetInputMethodService :
         super.onCreate()
         savedStateController.performRestore(null)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
-        settings = ValetSettings.read(this)
-        uiState = uiState.copy(
-            language = enumPref(PREF_LANGUAGE, KeyboardLanguage.English),
-            amharicLayout = settings.amharicLayout,
-        )
+        ValetSettings.read(this)
         clipboard.start()
         scope.launch {
             AsrEngine.state.collectLatest { state ->
@@ -171,8 +165,8 @@ class ValetInputMethodService :
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
         phonetic.clear()
         // Settings may have changed in the app since the keyboard was last open.
-        settings = ValetSettings.read(this)
         uiState = uiState.copy(
+            language = settings.language,
             enterLabel = info.enterLabel(),
             shift = ShiftState.Off,
             pendingSyllable = null,
@@ -307,7 +301,7 @@ class ValetInputMethodService :
         startActivity(
             Intent(this, MainActivity::class.java)
                 .putExtra(MainActivity.EXTRA_SCREEN, MainActivity.SCREEN_SETTINGS)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
         )
     }
 
@@ -326,7 +320,7 @@ class ValetInputMethodService :
     override fun onToggleLanguage() {
         finishAmharicComposing()
         val next = if (uiState.amharic) KeyboardLanguage.English else KeyboardLanguage.Amharic
-        prefs.edit().putString(PREF_LANGUAGE, next.name).apply()
+        ValetSettings.update(this) { it.copy(language = next) }
         uiState = uiState.copy(language = next, shift = ShiftState.Off)
         updateAutoCaps()
         refreshSuggestions()
@@ -338,10 +332,8 @@ class ValetInputMethodService :
             AmharicLayout.Phonetic -> AmharicLayout.Syllables
             AmharicLayout.Syllables -> AmharicLayout.Phonetic
         }
-        ValetSettings.update(this) { it.copy(amharicLayout = next) }
-        settings = settings.copy(amharicLayout = next)
         // Picking a layout means wanting to type Amharic now.
-        prefs.edit().putString(PREF_LANGUAGE, KeyboardLanguage.Amharic.name).apply()
+        ValetSettings.update(this) { it.copy(amharicLayout = next, language = KeyboardLanguage.Amharic) }
         uiState = uiState.copy(amharicLayout = next, language = KeyboardLanguage.Amharic, shift = ShiftState.Off)
         refreshSuggestions()
     }
@@ -470,14 +462,9 @@ class ValetInputMethodService :
         uiState = uiState.copy(pendingSyllable = null)
     }
 
-    private inline fun <reified T : Enum<T>> enumPref(key: String, default: T): T =
-        prefs.getString(key, null)?.let { name -> enumValues<T>().firstOrNull { it.name == name } } ?: default
-
     private fun inputMethodManager() = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
 
     private companion object {
         const val DOUBLE_TAP_MS = 400L
-        const val PREFS = ValetSettings.PREFS
-        const val PREF_LANGUAGE = "language"
     }
 }

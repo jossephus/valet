@@ -1,6 +1,7 @@
 package com.jossephus.valet.service.asr
 
 import android.content.Context
+import androidx.core.content.edit
 import java.io.IOException
 import java.io.InputStream
 import java.security.MessageDigest
@@ -54,7 +55,7 @@ object AsrModels {
     fun select(context: Context, model: VoiceModel) {
         if (selected(context) == model) return
         downloader.reset()
-        prefs(context).edit().putString(KEY_MODEL, model.id).apply()
+        prefs(context).edit { putString(KEY_MODEL, model.id) }
         selection(context).value = model
         scope.launch { refresh(context) }
     }

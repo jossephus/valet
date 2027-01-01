@@ -56,8 +56,6 @@ import com.jossephus.valet.ui.theme.ValetTheme
 fun SettingsScreen(viewModel: DictationViewModel, onChangeModel: () -> Unit, onBack: () -> Unit) {
     val context = LocalContext.current
     val colors = ValetTheme.colors
-    // The keyboard's menu can switch layouts while this screen is closed, so re-read on open.
-    LaunchedEffect(Unit) { ValetSettings.read(context) }
     val settings by ValetSettings.state.collectAsStateWithLifecycle()
     val model by viewModel.model.collectAsStateWithLifecycle()
     val models by viewModel.models.collectAsStateWithLifecycle()

@@ -1,13 +1,16 @@
 package com.jossephus.valet.settings
 
 import android.content.Context
+import androidx.core.content.edit
 import com.jossephus.valet.ui.keyboard.AmharicLayout
+import com.jossephus.valet.ui.keyboard.KeyboardLanguage
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /** What the Settings screen controls (Wereket board 17). */
 data class Settings(
+    val language: KeyboardLanguage = KeyboardLanguage.English,
     val vibrate: Boolean = true,
     val sound: Boolean = false,
     /** The letter pops up above the finger while a key is held. */
@@ -22,14 +25,13 @@ data class Settings(
 )
 
 /**
- * Settings shared by the app and the keyboard. Both run in one process, so
- * the keyboard picks up a change the next time it opens ([read] in
- * onStartInputView). Stored in the "keyboard" preferences the keyboard
- * already used for its layout, so that choice carries over.
+ * The app and IME run in the same process. Both use this main-thread store so
+ * reopening the keyboard doesn't have to reread every preference.
  */
 object ValetSettings {
-    const val PREFS = "keyboard"
-    const val KEY_AMHARIC_LAYOUT = "amharic_layout"
+    private const val PREFS = "keyboard"
+    private const val KEY_LANGUAGE = "language"
+    private const val KEY_AMHARIC_LAYOUT = "amharic_layout"
     private const val KEY_VIBRATE = "vibrate"
     private const val KEY_SOUND = "sound"
     private const val KEY_BUBBLE = "key_bubble"
@@ -38,21 +40,23 @@ object ValetSettings {
     private const val KEY_SUGGESTIONS = "suggestions"
 
     private val _state = MutableStateFlow(Settings())
-    @Volatile private var loaded = false
+    private var loaded = false
 
     /** Live settings for the app's screens; call [read] once first. */
     val state: StateFlow<Settings> = _state.asStateFlow()
 
     fun read(context: Context): Settings {
+        if (loaded) return _state.value
         val prefs = prefs(context)
         val defaults = Settings()
         val layout = prefs.getString(KEY_AMHARIC_LAYOUT, null)
-            ?.let { name -> AmharicLayout.entries.firstOrNull { it.name == name } } ?: defaults.amharicLayout
+        val language = prefs.getString(KEY_LANGUAGE, null)
         val settings = Settings(
+            language = KeyboardLanguage.entries.firstOrNull { it.name == language } ?: defaults.language,
             vibrate = prefs.getBoolean(KEY_VIBRATE, defaults.vibrate),
             sound = prefs.getBoolean(KEY_SOUND, defaults.sound),
             keyBubble = prefs.getBoolean(KEY_BUBBLE, defaults.keyBubble),
-            amharicLayout = layout,
+            amharicLayout = AmharicLayout.entries.firstOrNull { it.name == layout } ?: defaults.amharicLayout,
             stopOnTap = prefs.getBoolean(KEY_STOP_ON_TAP, defaults.stopOnTap),
             clipboard = prefs.getBoolean(KEY_CLIPBOARD, defaults.clipboard),
             suggestions = prefs.getBoolean(KEY_SUGGESTIONS, defaults.suggestions),
@@ -63,16 +67,18 @@ object ValetSettings {
     }
 
     fun update(context: Context, change: (Settings) -> Settings) {
-        val next = change(if (loaded) _state.value else read(context))
-        prefs(context).edit()
-            .putBoolean(KEY_VIBRATE, next.vibrate)
-            .putBoolean(KEY_SOUND, next.sound)
-            .putBoolean(KEY_BUBBLE, next.keyBubble)
-            .putString(KEY_AMHARIC_LAYOUT, next.amharicLayout.name)
-            .putBoolean(KEY_STOP_ON_TAP, next.stopOnTap)
-            .putBoolean(KEY_CLIPBOARD, next.clipboard)
-            .putBoolean(KEY_SUGGESTIONS, next.suggestions)
-            .apply()
+        val next = change(read(context))
+        if (next == _state.value) return
+        prefs(context).edit {
+            putString(KEY_LANGUAGE, next.language.name)
+            putBoolean(KEY_VIBRATE, next.vibrate)
+            putBoolean(KEY_SOUND, next.sound)
+            putBoolean(KEY_BUBBLE, next.keyBubble)
+            putString(KEY_AMHARIC_LAYOUT, next.amharicLayout.name)
+            putBoolean(KEY_STOP_ON_TAP, next.stopOnTap)
+            putBoolean(KEY_CLIPBOARD, next.clipboard)
+            putBoolean(KEY_SUGGESTIONS, next.suggestions)
+        }
         _state.value = next
     }
 
