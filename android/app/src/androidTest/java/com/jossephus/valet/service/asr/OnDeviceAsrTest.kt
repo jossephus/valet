@@ -34,13 +34,13 @@ class OnDeviceAsrTest {
                 .orEmpty()
         assumeTrue("no clips pushed to asr-test/", clips.isNotEmpty())
 
-        val models = AsrEngine.ensureLoaded(context)
+        val model = AsrEngine.ensureLoaded(context)
         Log.i(TAG, "engine: ${AsrEngine.state.value}")
         val empty = mutableListOf<String>()
         for (clip in clips) {
             val pcm = readWav(clip)
             val (text, computeSeconds) =
-                withContext(AsrEngine.dispatcher) { transcribe(models, pcm) }
+                withContext(AsrEngine.dispatcher) { transcribe(model, pcm) }
             val audioSeconds = pcm.size / 16_000.0
             Log.i(
                 TAG,
@@ -53,9 +53,9 @@ class OnDeviceAsrTest {
         assertTrue("no text for $empty", empty.isEmpty())
     }
 
-    private fun transcribe(models: Long, pcm: FloatArray): Pair<String, Double> {
-        val session = NativeAsrBridge.nativeSessionNew(models, "am")
-        val chunk = 16 * (AsrEngine.chunkMs().takeIf { it > 0 } ?: 100)
+    private fun transcribe(model: LoadedModel, pcm: FloatArray): Pair<String, Double> {
+        val session = NativeAsrBridge.nativeSessionNew(model.handle, model.language)
+        val chunk = 16 * model.chunkMs
         val words = mutableListOf<AsrWord>()
         val counts = sortedMapOf<String, Int>()
         fun absorb(events: List<AsrEvent>) =

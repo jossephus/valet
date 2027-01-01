@@ -59,11 +59,11 @@ internal class Dictation(
     @SuppressLint(
         "MissingPermission"
     ) // Callers check RECORD_AUDIO; a SecurityException is reported.
-    private fun CoroutineScope.run(models: Long) {
+    private fun CoroutineScope.run(model: LoadedModel) {
         if (stopRequested || !isActive) return
-        val session = NativeAsrBridge.nativeSessionNew(models, AsrEngine.language())
+        val session = NativeAsrBridge.nativeSessionNew(model.handle, model.language)
         try {
-            val chunkSamples = SAMPLE_RATE * (AsrEngine.chunkMs().takeIf { it > 0 } ?: 100) / 1000
+            val chunkSamples = SAMPLE_RATE * model.chunkMs / 1000
             val record = openRecorder(chunkSamples)
             try {
                 if (stopRequested || !isActive) return
