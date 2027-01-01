@@ -14,6 +14,12 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 
 /**
+ * A loaded model: the native [handle] plus what a session needs to use it. Only valid on
+ * [AsrEngine.dispatcher] until the next load or release.
+ */
+data class LoadedModel(val handle: Long, val chunkMs: Int, val language: String)
+
+/**
  * Process-wide owner of the loaded models and the single thread every tinyasr call runs on. The
  * thread is pinned to the big cores before the first load so tinyasr's worker threads (which
  * inherit affinity) land there too.
@@ -52,34 +58,36 @@ object AsrEngine {
     val state: StateFlow<State> = _state.asStateFlow()
 
     // Confined to [dispatcher].
-    private var models = 0L
+    private var current: LoadedModel? = null
     private var loaded: VoiceModel? = null
-    private var chunkMs = 0
 
     /**
-     * Loads the selected model if needed, replacing a different one loaded before; returns the
-     * native handle. Safe to call repeatedly. Freeing the old handle here is safe because a
-     * dictation holds this thread for its whole session, so none can be using it.
+     * Loads the selected model if needed, replacing a different one loaded before. Safe to call
+     * repeatedly. Freeing the old handle here is safe because a dictation holds this thread for its
+     * whole session, so none can be using it.
      */
-    suspend fun ensureLoaded(context: Context): Long =
+    suspend fun ensureLoaded(context: Context): LoadedModel =
         withContext(dispatcher) {
             val model = AsrModels.selected(context)
-            if (models != 0L && loaded == model) return@withContext models
+            current?.let { if (loaded == model) return@withContext it }
             freeModels()
             _state.value = State.Loading
             try {
                 val started = SystemClock.elapsedRealtime()
                 val threads = pinToBigCores()
-                models = load(AsrModels.require(context, model), model, threads)
+                val handle = load(AsrModels.require(context, model), model, threads)
+                // Fall back to 100 ms chunks if tinyasr reports no chunk size.
+                val chunkMs = NativeAsrBridge.nativeChunkMs(handle).takeIf { it > 0 } ?: 100
+                val ready = LoadedModel(handle, chunkMs, model.language)
+                current = ready
                 loaded = model
-                chunkMs = NativeAsrBridge.nativeChunkMs(models)
                 val elapsed = SystemClock.elapsedRealtime() - started
                 Log.i(
                     TAG,
                     "tinyasr v${NativeAsrBridge.nativeVersion()} loaded in $elapsed ms, $threads threads",
                 )
                 _state.value = State.Ready
-                models
+                ready
             } catch (e: ModelsMissingException) {
                 _state.value = State.NeedsModel
                 throw e
@@ -96,7 +104,7 @@ object AsrEngine {
      */
     internal fun release() {
         executor.execute {
-            if (models != 0L) {
+            if (current != null) {
                 freeModels()
                 _state.value = State.Idle
             }
@@ -104,17 +112,11 @@ object AsrEngine {
     }
 
     private fun freeModels() {
-        if (models == 0L) return
-        NativeAsrBridge.nativeFree(models)
-        models = 0L
+        val model = current ?: return
+        NativeAsrBridge.nativeFree(model.handle)
+        current = null
         loaded = null
-        chunkMs = 0
     }
-
-    internal fun chunkMs(): Int = chunkMs
-
-    /** Language of the loaded model; only valid after [ensureLoaded], on [dispatcher]. */
-    internal fun language(): String = checkNotNull(loaded) { "no model loaded" }.language
 
     private fun load(files: FileInstaller, model: VoiceModel, threads: Int): Long =
         when (model) {
