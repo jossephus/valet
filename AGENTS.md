@@ -113,9 +113,11 @@ Inspired by [TigerStyle](https://github.com/tigerbeetle/tigerbeetle/blob/main/do
   `VoiceModels.kt` (each entry pins URLs, SHA-256s and sizes); `AsrModels` downloads and tracks
   the selected model. A new runtime is a new `VoiceModel` subclass plus a branch in
   `AsrEngine.load`. Never commit model files.
-- The Amharic word list (suggestions) is also downloaded, not shipped: `tools/dictionary/build.py`
-  builds it reproducibly from the AfriBERTa corpus (Apache-2.0, pinned revision);
-  `Dictionaries.kt` pins its URL (a GitHub release asset), SHA-256 and sizes. Rebuild and bump
-  the file name (`am-words-N`) together with those. Ranking lives in `Lexicon`; `Spelling.key`
+- The Amharic word list (suggestions) is also downloaded, not shipped: `tools/dictionary`
+  (`zig build run -Doptimize=ReleaseFast -- <train.txt> am-words-N.txt.gz`) builds it
+  reproducibly from the AfriBERTa corpus (Apache-2.0, pinned revision); the unpacked text is
+  byte-for-byte reproducible, the gzip isn't guaranteed to match zlib's. `Dictionaries.kt` pins its
+  URL (a GitHub release asset), SHA-256 of the text and sizes. Rebuild and bump the file name
+  (`am-words-N`) together with those. Ranking lives in `Lexicon`; `Spelling.key`
   folds letters that sound alike (ሀ/ሐ/ኀ, ሰ/ሠ, አ/ዐ, ጸ/ፀ).
 - tinyasr objects are not thread-safe: every native call goes through `AsrEngine.dispatcher`.

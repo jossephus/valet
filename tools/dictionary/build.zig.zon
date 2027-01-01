@@ -1,0 +1,12 @@
+.{
+    .name = .valet_dictionary,
+    .version = "0.0.0",
+    .minimum_zig_version = "0.17.0",
+    .dependencies = .{},
+    .fingerprint = 0x1e5d66d3c3d00fec,
+    .paths = .{
+        "build.zig",
+        "build.zig.zon",
+        "dictionary.zig",
+    },
+}
