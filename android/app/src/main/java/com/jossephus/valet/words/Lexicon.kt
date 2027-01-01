@@ -1,4 +1,4 @@
-package com.jossephus.valet.service.words
+package com.jossephus.valet.words
 
 /**
  * Amharic word suggestions from the downloaded word list (tools/dictionary/build.py) plus the words

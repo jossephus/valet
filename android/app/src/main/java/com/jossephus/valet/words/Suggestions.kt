@@ -1,19 +1,23 @@
-package com.jossephus.valet.service.ime
+package com.jossephus.valet.words
 
 import android.content.Context
 import com.jossephus.valet.MAX_WORD
-import com.jossephus.valet.service.words.Dictionaries
-import com.jossephus.valet.service.words.Lexicon
-import com.jossephus.valet.service.words.UserWords
-import com.jossephus.valet.service.words.UserWordsStore
-import com.jossephus.valet.service.words.barSlots
-import com.jossephus.valet.service.words.trailingWord
+import com.jossephus.valet.TextSink
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
-/** Keep field policy at the boundary, before reading text or touching personal history. */
-internal class Suggestions(private val context: Context, private val editor: Editor) {
+/**
+ * Keep field policy at the boundary, before reading text or touching personal history.
+ *
+ * [transliterate] turns the phonetic composing buffer into Amharic. It is passed in so this package
+ * doesn't depend on the typing code.
+ */
+internal class Suggestions(
+    private val context: Context,
+    private val editor: TextSink,
+    private val transliterate: (String) -> String,
+) {
     private var personal: UserWords? = null
     private val anonymous = UserWords()
     private var lexicon: Lexicon? = null
@@ -58,7 +62,7 @@ internal class Suggestions(private val context: Context, private val editor: Edi
         val before = composingPrefix ?: editor.textBeforeCursor(2 * MAX_WORD)?.toString().orEmpty()
         val typed =
             when {
-                composing.isNotEmpty() -> AmharicPhonetic.transliterate(composing.toString())
+                composing.isNotEmpty() -> transliterate(composing.toString())
                 phonetic -> "" // Don't replace an already committed phonetic word.
                 else -> trailingWord(before.takeLast(MAX_WORD))
             }
@@ -72,7 +76,7 @@ internal class Suggestions(private val context: Context, private val editor: Edi
     fun learnBeforeCursor(composing: CharSequence) {
         if (mode != SuggestionMode.Personalized) return
         val word =
-            if (composing.isNotEmpty()) AmharicPhonetic.transliterate(composing.toString())
+            if (composing.isNotEmpty()) transliterate(composing.toString())
             else trailingWord(editor.textBeforeCursor(MAX_WORD) ?: "")
         learn(word)
     }
@@ -80,5 +84,21 @@ internal class Suggestions(private val context: Context, private val editor: Edi
     fun learn(word: String) {
         if (mode != SuggestionMode.Personalized || word.length < 2) return
         UserWordsStore.learn(context, word)
+    }
+}
+
+/** Phonetic words are composing; picker words are committed one syllable at a time. */
+internal fun TextSink.acceptSuggestion(word: String, picker: Boolean, pendingSyllable: Boolean) {
+    batch {
+        if (picker) {
+            if (pendingSyllable) {
+                setComposing("")
+                finishComposing()
+            }
+            val committed = trailingWord(textBeforeCursor(MAX_WORD) ?: "")
+            if (committed.isNotEmpty()) deleteBeforeCursor(committed.length)
+        }
+        // commitText replaces any active phonetic composition.
+        commit("$word ")
     }
 }

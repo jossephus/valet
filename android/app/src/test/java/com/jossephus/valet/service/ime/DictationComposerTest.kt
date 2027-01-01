@@ -1,36 +1,10 @@
 package com.jossephus.valet.service.ime
 
-import com.jossephus.valet.TextSink
+import com.jossephus.valet.FakeEditor
 import com.jossephus.valet.service.asr.AsrEvent
 import com.jossephus.valet.service.asr.AsrWord
 import org.junit.Assert.assertEquals
 import org.junit.Test
-
-/** Minimal editor model: committed text plus a composing region at the cursor. */
-internal class FakeEditor(var text: String = "") : TextSink {
-    var region = ""
-    val visible
-        get() = text + region
-
-    override fun textBeforeCursor(length: Int) = text.takeLast(length)
-
-    override fun setComposing(text: String) {
-        region = text
-    }
-
-    override fun commit(text: String) {
-        this.text += text
-        region = ""
-    }
-
-    override fun finishComposing() = commit(region)
-
-    override fun deleteBeforeCursor(length: Int) {
-        text = text.dropLast(length)
-    }
-
-    override fun batch(block: () -> Unit) = block()
-}
 
 private fun words(vararg text: String) = text.map { AsrWord(it) }
 

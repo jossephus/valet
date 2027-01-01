@@ -1,4 +1,4 @@
-package com.jossephus.valet.service.words
+package com.jossephus.valet.words
 
 import java.io.File
 import java.util.zip.GZIPInputStream

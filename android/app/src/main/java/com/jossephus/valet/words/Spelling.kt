@@ -1,4 +1,4 @@
-package com.jossephus.valet.service.words
+package com.jossephus.valet.words
 
 /**
  * Amharic letters that sound the same. Phonetic typing (and many people) can't tell ሀ from ሐ or ኀ,

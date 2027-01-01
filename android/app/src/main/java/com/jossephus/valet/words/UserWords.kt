@@ -1,4 +1,4 @@
-package com.jossephus.valet.service.words
+package com.jossephus.valet.words
 
 /**
  * How often this user has typed each word, kept on the phone only. Lets [Lexicon] rank their words

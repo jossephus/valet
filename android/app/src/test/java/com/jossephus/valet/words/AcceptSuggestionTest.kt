@@ -1,9 +1,10 @@
-package com.jossephus.valet.service.ime
+package com.jossephus.valet.words
 
+import com.jossephus.valet.FakeEditor
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-class EditorTest {
+class AcceptSuggestionTest {
     @Test
     fun phoneticPickReplacesOnlyTheComposingRegion() {
         val editor = FakeEditor("ሰላም ").apply { region = "እን" }

@@ -2,9 +2,7 @@ package com.jossephus.valet.service.ime
 
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
-import com.jossephus.valet.MAX_WORD
 import com.jossephus.valet.TextSink
-import com.jossephus.valet.service.words.trailingWord
 
 /** Resolve the active connection for each edit; Android replaces it between fields. */
 internal class Editor(private val connection: () -> InputConnection?) : TextSink {
@@ -35,22 +33,6 @@ internal class Editor(private val connection: () -> InputConnection?) : TextSink
         } finally {
             ic.endBatchEdit()
         }
-    }
-}
-
-/** Phonetic words are composing; picker words are committed one syllable at a time. */
-internal fun TextSink.acceptSuggestion(word: String, picker: Boolean, pendingSyllable: Boolean) {
-    batch {
-        if (picker) {
-            if (pendingSyllable) {
-                setComposing("")
-                finishComposing()
-            }
-            val committed = trailingWord(textBeforeCursor(MAX_WORD) ?: "")
-            if (committed.isNotEmpty()) deleteBeforeCursor(committed.length)
-        }
-        // commitText replaces any active phonetic composition.
-        commit("$word ")
     }
 }
 
