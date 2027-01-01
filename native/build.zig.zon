@@ -3,6 +3,12 @@
     .version = "0.0.0",
     .minimum_zig_version = "0.17.0",
     .dependencies = .{
+        // dkaraush/tinyasr c2e03f26442ab2e4b9e14c3919a85eede2f86d84, without models.
+        .tinyasr = .{
+            .url = "https://github.com/jossephus/valet/releases/download/tinyasr-c2e03f26442a/tinyasr-c2e03f26442a.tar.gz",
+            .hash = "N-V-__8AACAKDAB6tlb2X8e3mg4uuPnutAmSN8MVQ9cDezuc",
+            .lazy = true,
+        },
         .translate_c = .{
             .url = "git+https://codeberg.org/ziglang/translate-c?ref=zig-0.17.x#cfac21f3199b2b02ce3fd7db652aa456421fe4ab",
             .hash = "translate_c-2.0.2-Q_BUWvBNBwDnyehSiuAJmdFcMYHYGA-Jc3KiYdrV2Dqx",
@@ -12,6 +18,7 @@
     .paths = .{
         "build.zig",
         "build.zig.zon",
+        "build",
         "src",
         "rust-toolchain.toml",
     },

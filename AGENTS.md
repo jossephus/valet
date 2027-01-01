@@ -101,10 +101,12 @@ Inspired by [TigerStyle](https://github.com/tigerbeetle/tigerbeetle/blob/main/do
 - `native/src/bridge/valet_asr.zig`: JNI exports for `com.jossephus.valet.service.asr.NativeAsrBridge`.
   Keep the Kotlin `external fun` signatures and the Zig export names in sync; the version script
   only exports `Java_*`.
-- tinyasr is built by `native/build.zig`, which pins its commit (`TINYASR_REV`), sparse-checks out
-  only its crate files into `.zig-cache` (upstream commits ~1.4 GB of models), runs cargo on it
-  and links `libtinyasr.a` into `libvalet_jni.so`. `native/rust-toolchain.toml` pins Rust. The
-  crates.io release is an older C API, so don't switch to it.
+- tinyasr is a lazy source archive in `native/build.zig.zon`. `native/build/tinyasr.zig`
+  runs Cargo with `--frozen` on upstream's manifest and links the staticlib into the JNI
+  library. `native/rust-toolchain.toml` pins Rust. To bump, run `sh ../tools/tinyasr/package.sh
+  <full-upstream-sha>` from `native/`, publish the resulting tarball as a GitHub prerelease
+  asset (tag = filename without `.tar.gz`, `--latest=false`), then update the SHA comment,
+  URL and printed Zig hash. Only upload the archive to the release; don't commit it.
 - `native/src/bridge/tinyasr.zig`: hand-written externs for tinyasr's C API. When bumping the
   tinyasr rev, diff its `include/tinyasr.h` and update these plus `api_version`.
 - Voice models are not in the APK: the app downloads the picked one on first use. The catalog is

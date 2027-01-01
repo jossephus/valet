@@ -1,6 +1,6 @@
 //! Hand-written declarations of tinyasr's C API (include/tinyasr.h, API version
 //! 10), the subset valet uses. Keep these in sync with the header at
-//! TINYASR_REV in native/build.zig.
+//! commit pinned in native/build.zig.zon.
 pub const Models = opaque {};
 pub const Session = opaque {};
 
