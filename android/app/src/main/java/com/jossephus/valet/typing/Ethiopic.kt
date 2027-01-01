@@ -1,4 +1,4 @@
-package com.jossephus.valet.ui.keyboard
+package com.jossephus.valet.typing
 
 /**
  * Ge'ez syllable arithmetic. Each consonant's seven vowel orders sit in one 8-codepoint block (ä u

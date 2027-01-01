@@ -35,8 +35,8 @@ data class KeyboardUiState(
     val shift: ShiftState = ShiftState.Off,
     val language: KeyboardLanguage = KeyboardLanguage.English,
     val amharicLayout: AmharicLayout = AmharicLayout.Phonetic,
-    /** Syllable picker: the consonant just tapped, whose vowel forms the top row offers. */
-    val pendingSyllable: Char? = null,
+    /** Syllable picker: the vowel forms of the consonant just tapped, for the top row. */
+    val syllableForms: List<String> = emptyList(),
     val feedback: KeyFeedback = KeyFeedback(),
     val clipboardEnabled: Boolean = true,
     /** Clipboard history, newest first. */
@@ -145,7 +145,7 @@ fun KeyboardView(state: KeyboardUiState, bottomInsetPx: Int, actions: KeyboardAc
                     KeyboardPage.Letters ->
                         if (state.syllablePicker)
                             SyllableGrid(
-                                state.pendingSyllable,
+                                state.syllableForms,
                                 state.enterLabel,
                                 actions,
                                 onPage = { page = it },
