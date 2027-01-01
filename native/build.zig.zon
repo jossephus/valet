@@ -13,6 +13,6 @@
         "build.zig",
         "build.zig.zon",
         "src",
-        "tinyasr",
+        "rust-toolchain.toml",
     },
 }

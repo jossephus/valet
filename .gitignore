@@ -19,7 +19,6 @@ android/app/src/main/assets/models/
 /captures
 
 # Rust
-native/tinyasr/target/
 
 # Zig
 native/.zig-cache/

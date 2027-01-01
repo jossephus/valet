@@ -174,9 +174,14 @@ fn rustTriple(target: std.Target) []const u8 {
     };
 }
 
-/// Builds tinyasr (a cargo git dependency of the `tinyasr/` wrapper crate) into a static archive and
-/// links it in. tinyasr has no C code or build script, so cargo needs no C
-/// compiler or linker for the Android target; only the final link happens here.
+/// tinyasr commit valet builds against. When bumping it, diff `include/tinyasr.h` and update
+/// src/bridge/tinyasr.zig.
+const TINYASR_URL = "https://github.com/dkaraush/tinyasr";
+const TINYASR_REV = "c2e03f26442ab2e4b9e14c3919a85eede2f86d84";
+
+/// Builds tinyasr's own staticlib with cargo and links it in. tinyasr has no C code, build
+/// script or dependencies, so cargo needs no C compiler or linker for the Android target;
+/// only the final link happens here.
 fn linkTinyasrArchive(
     b: *std.Build,
     lib: *std.Build.Step.Compile,
@@ -185,16 +190,42 @@ fn linkTinyasrArchive(
     cargo_exe: []const u8,
 ) void {
     const rust_triple = rustTriple(target);
+    const src_dir = std.Build.LazyPath.cache_root.path(b, "tinyasr-" ++ TINYASR_REV[0..12]);
     const target_dir = std.Build.LazyPath.cache_root.path(b, "cargo");
 
-    const cargo = b.addSystemCommand(&.{ cargo_exe, "build", "--release", "--locked", "--target", rust_triple });
-    cargo.setCwd(b.path("tinyasr"));
+    // The repo commits ~1.4 GB of models at this rev; a blobless sparse checkout of the crate
+    // alone is a few hundred KB. Skipped once the checkout exists.
+    const fetch = b.addSystemCommand(&.{
+        "sh", "-ec",
+        \\[ -f "$0/Cargo.toml" ] && exit 0
+        \\rm -rf "$0" && git init -q "$0" && cd "$0"
+        \\git sparse-checkout set --no-cone /Cargo.toml /src/ /include/
+        \\git fetch -q --depth 1 --filter=blob:none "$1" "$2"
+        \\git checkout -q FETCH_HEAD
+    });
+    fetch.addDirectoryArg(src_dir);
+    fetch.addArgs(&.{ TINYASR_URL, TINYASR_REV });
+    fetch.has_side_effects = true;
+
+    // `cargo rustc` builds only the staticlib (tinyasr also lists rlib), and the --config flags
+    // give it fat LTO and a smaller archive than tinyasr's own release profile. The toolchain
+    // comes from native/rust-toolchain.toml, which rustup finds above the cache dir.
+    const cargo = b.addSystemCommand(&.{
+        cargo_exe,                           "rustc",
+        "--release",                         "--lib",
+        "--crate-type",                      "staticlib",
+        "--target",                          rust_triple,
+        "--no-default-features",             "--features=std,c-api",
+        "--config=profile.release.lto=true", "--config=profile.release.strip=\"debuginfo\"",
+    });
+    cargo.setCwd(src_dir);
     cargo.addPrefixedDirectoryArg("--target-dir=", target_dir);
     // cargo does its own change tracking; always let it decide.
     cargo.has_side_effects = true;
+    cargo.step.dependOn(&fetch.step);
 
     lib.step.dependOn(&cargo.step);
-    lib.root_module.addObjectFile(target_dir.path(b, b.fmt("{s}/release/libvalet_tinyasr.a", .{rust_triple})));
+    lib.root_module.addObjectFile(target_dir.path(b, b.fmt("{s}/release/libtinyasr.a", .{rust_triple})));
     // Rust's std references _Unwind_* even with panic=abort.
     lib.root_module.addObjectFile(.{ .cwd_relative = ndkUnwindArchive(b, ndk_home, target) });
     lib.root_module.linkSystemLibrary("dl", .{});

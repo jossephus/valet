@@ -51,16 +51,6 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "Parsed version: $VERSION (major=$MAJOR minor=$MINOR patch=$PATCH)"
 
-      # tinyasr is a cargo git dependency; its repo carries ~2 GB of models, so
-      # keep cargo's git checkout between runs.
-      - name: cache cargo git
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/git
-            ~/.cargo/registry
-          key: cargo-git-${{ hashFiles('native/tinyasr/Cargo.lock') }}
-
       # Zig packages come from codeberg.org, which has outages; keep them between
       # runs so a build only needs Codeberg when build.zig.zon changes.
       - name: cache zig packages
