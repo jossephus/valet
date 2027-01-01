@@ -1,6 +1,5 @@
-package com.jossephus.valet.service.ime
+package com.jossephus.valet.typing
 
-import com.jossephus.valet.ui.keyboard.Ethiopic
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

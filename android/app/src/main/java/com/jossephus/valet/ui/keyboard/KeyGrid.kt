@@ -104,15 +104,14 @@ internal fun KeyGrid(
  */
 @Composable
 internal fun SyllableGrid(
-    pending: Char?,
+    forms: List<String>,
     enterLabel: String,
     actions: KeyboardActions,
     onPage: (KeyboardPage) -> Unit,
 ) {
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(PickerRowGap)) {
         KeyRow {
-            if (pending != null) {
-                val forms = Ethiopic.forms(pending)
+            if (forms.isNotEmpty()) {
                 forms.forEach { form ->
                     Key(
                         form,

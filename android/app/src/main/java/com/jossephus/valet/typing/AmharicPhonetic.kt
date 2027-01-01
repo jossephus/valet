@@ -1,6 +1,4 @@
-package com.jossephus.valet.service.ime
-
-import com.jossephus.valet.ui.keyboard.Ethiopic
+package com.jossephus.valet.typing
 
 /**
  * Phonetic (Latin-letter) Amharic input: `selam` → ሰላም, `ityoPya` → ኢትዮጵያ.
