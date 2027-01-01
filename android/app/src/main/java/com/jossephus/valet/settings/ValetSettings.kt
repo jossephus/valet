@@ -2,13 +2,25 @@ package com.jossephus.valet.settings
 
 import android.content.Context
 import androidx.core.content.edit
-import com.jossephus.valet.ui.keyboard.AmharicLayout
-import com.jossephus.valet.ui.keyboard.KeyboardLanguage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
+
+enum class KeyboardLanguage {
+    English,
+    Amharic,
+}
+
+/**
+ * How Amharic is typed: Latin letters transliterated (`selam` → ሰላም), or a consonant then its vowel
+ * form.
+ */
+enum class AmharicLayout {
+    Phonetic,
+    Syllables,
+}
 
 /** What the Settings screen controls (Wereket board 17). */
 data class Settings(

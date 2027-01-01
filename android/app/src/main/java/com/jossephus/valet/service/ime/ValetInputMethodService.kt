@@ -36,11 +36,11 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.jossephus.valet.MainActivity
 import com.jossephus.valet.service.asr.AsrEngine
 import com.jossephus.valet.service.asr.Dictation
+import com.jossephus.valet.settings.AmharicLayout
+import com.jossephus.valet.settings.KeyboardLanguage
 import com.jossephus.valet.settings.ValetSettings
-import com.jossephus.valet.ui.keyboard.AmharicLayout
 import com.jossephus.valet.ui.keyboard.KeyFeedback
 import com.jossephus.valet.ui.keyboard.KeyboardActions
-import com.jossephus.valet.ui.keyboard.KeyboardLanguage
 import com.jossephus.valet.ui.keyboard.KeyboardUiState
 import com.jossephus.valet.ui.keyboard.KeyboardView
 import com.jossephus.valet.ui.keyboard.Recording

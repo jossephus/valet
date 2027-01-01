@@ -1,9 +1,9 @@
 package com.jossephus.valet.service.words
 
 import android.content.Context
-import com.jossephus.valet.service.asr.DownloadState
-import com.jossephus.valet.service.asr.Downloader
-import com.jossephus.valet.service.asr.ModelFile
+import com.jossephus.valet.download.DownloadState
+import com.jossephus.valet.download.DownloadableFile
+import com.jossephus.valet.download.Downloader
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
@@ -17,7 +17,7 @@ import kotlinx.coroutines.withContext
  */
 object Dictionaries {
     val AMHARIC =
-        ModelFile(
+        DownloadableFile(
             name = "am-words-1.txt",
             url =
                 "https://github.com/jossephus/valet/releases/download/words-am-1/am-words-1.txt.gz",

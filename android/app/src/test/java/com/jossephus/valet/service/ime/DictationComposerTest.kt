@@ -1,5 +1,6 @@
 package com.jossephus.valet.service.ime
 
+import com.jossephus.valet.TextSink
 import com.jossephus.valet.service.asr.AsrEvent
 import com.jossephus.valet.service.asr.AsrWord
 import org.junit.Assert.assertEquals

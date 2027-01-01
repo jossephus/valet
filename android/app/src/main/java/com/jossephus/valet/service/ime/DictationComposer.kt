@@ -1,23 +1,8 @@
 package com.jossephus.valet.service.ime
 
+import com.jossephus.valet.TextSink
 import com.jossephus.valet.service.asr.AsrEvent
 import com.jossephus.valet.service.asr.AsrText
-
-/** The slice of InputConnection the composer needs; lets the logic run in unit tests. */
-interface TextSink {
-    fun textBeforeCursor(length: Int): CharSequence?
-
-    fun setComposing(text: String)
-
-    /** Commits [text], replacing the current composing region if any. */
-    fun commit(text: String)
-
-    fun finishComposing()
-
-    fun deleteBeforeCursor(length: Int)
-
-    fun batch(block: () -> Unit)
-}
 
 /**
  * Turns ASR events into editor edits: partial words become composing text (underlined,

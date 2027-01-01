@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Process
 import android.os.SystemClock
 import android.util.Log
+import com.jossephus.valet.download.FileInstaller
 import java.io.File
 import java.util.concurrent.Executors
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -115,7 +116,7 @@ object AsrEngine {
     /** Language of the loaded model; only valid after [ensureLoaded], on [dispatcher]. */
     internal fun language(): String = checkNotNull(loaded) { "no model loaded" }.language
 
-    private fun load(files: ModelFiles, model: VoiceModel, threads: Int): Long =
+    private fun load(files: FileInstaller, model: VoiceModel, threads: Int): Long =
         when (model) {
             is TinyAsrModel ->
                 NativeAsrBridge.nativeLoad(

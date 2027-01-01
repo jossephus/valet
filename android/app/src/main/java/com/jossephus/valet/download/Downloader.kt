@@ -1,4 +1,4 @@
-package com.jossephus.valet.service.asr
+package com.jossephus.valet.download
 
 import android.content.Context
 import java.io.File
@@ -33,9 +33,9 @@ sealed interface DownloadState {
 }
 
 /**
- * Downloads a set of [ModelFile]s into `filesDir/<dirName>` and tracks it as a [DownloadState]: the
- * voice model ([AsrModels]) and the word list (Dictionaries) both use one. Resume and checksums
- * live in [ModelFiles].
+ * Downloads a set of [DownloadableFile]s into `filesDir/<dirName>` and tracks it as a
+ * [DownloadState]: the voice model and the word list both use one. Resume and checksums live in
+ * [FileInstaller].
  */
 class Downloader(private val dirName: String) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -45,12 +45,13 @@ class Downloader(private val dirName: String) {
     val state: StateFlow<DownloadState> = _state.asStateFlow()
 
     fun files(context: Context) =
-        ModelFiles(File(context.applicationContext.filesDir, dirName).apply { mkdirs() })
+        FileInstaller(File(context.applicationContext.filesDir, dirName).apply { mkdirs() })
 
-    fun isInstalled(context: Context, files: List<ModelFile>) = files(context).allInstalled(files)
+    fun isInstalled(context: Context, files: List<DownloadableFile>) =
+        files(context).allInstalled(files)
 
     /** Updates [state] from what's on disk. Hashes files once if they predate the `.ok` markers. */
-    suspend fun refresh(context: Context, files: List<ModelFile>) {
+    suspend fun refresh(context: Context, files: List<DownloadableFile>) {
         val before = _state.value
         if (before is DownloadState.Downloading) return
         val installed = withContext(Dispatchers.IO) { isInstalled(context, files) }
@@ -62,7 +63,7 @@ class Downloader(private val dirName: String) {
     }
 
     /** Starts (or resumes) downloading [wanted] unless that's running or done. */
-    fun download(context: Context, wanted: List<ModelFile>) {
+    fun download(context: Context, wanted: List<DownloadableFile>) {
         if (job?.isActive == true || _state.value == DownloadState.Installed) return
         val files = files(context)
         job =
