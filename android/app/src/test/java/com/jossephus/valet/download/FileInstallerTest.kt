@@ -1,4 +1,4 @@
-package com.jossephus.valet.service.asr
+package com.jossephus.valet.download
 
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -14,7 +14,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 
-class ModelFilesTest {
+class FileInstallerTest {
     private val content = ByteArray(200_000) { (it * 31 % 251).toByte() }
     private val gz =
         ByteArrayOutputStream()
@@ -23,7 +23,7 @@ class ModelFilesTest {
     private val sha =
         MessageDigest.getInstance("SHA-256").digest(content).joinToString("") { "%02x".format(it) }
     private val spec =
-        ModelFile(
+        DownloadableFile(
             "test.bin",
             "https://example.invalid/test.bin.gz",
             sha,
@@ -31,7 +31,7 @@ class ModelFilesTest {
             gz.size.toLong(),
         )
     private val dir: File = Files.createTempDirectory("models").toFile()
-    private val files = ModelFiles(dir)
+    private val files = FileInstaller(dir)
 
     /** Serves [gz] from the requested offset, honouring Range like Hugging Face does. */
     private val server: (String, Long) -> Fetched = { _, from ->

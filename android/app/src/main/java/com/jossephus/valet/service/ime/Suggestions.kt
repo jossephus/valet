@@ -1,6 +1,7 @@
 package com.jossephus.valet.service.ime
 
 import android.content.Context
+import com.jossephus.valet.MAX_WORD
 import com.jossephus.valet.service.words.Dictionaries
 import com.jossephus.valet.service.words.Lexicon
 import com.jossephus.valet.service.words.UserWords

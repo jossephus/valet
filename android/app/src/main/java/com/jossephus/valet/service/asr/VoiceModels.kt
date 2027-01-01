@@ -1,5 +1,7 @@
 package com.jossephus.valet.service.asr
 
+import com.jossephus.valet.download.DownloadableFile
+
 /**
  * The voice models Valet can download. A static list, not a server-side catalog: each entry pins
  * exact files and checksums, so adding a model is a code change reviewed like any other.
@@ -21,34 +23,21 @@ sealed interface VoiceModel {
     /** Language code passed to the recognizer. */
     val language: String
     val license: String
-    val files: List<ModelFile>
+    val files: List<DownloadableFile>
 
     /** Compressed size of everything, for "Download (39 MB)". */
     val downloadBytes: Long
         get() = files.sumOf { it.gzBytes }
 }
 
-/**
- * One downloadable file, served gzipped from [url]. Files live side by side in one directory, so
- * [name] must mean the same bytes in every model that uses it; that lets models share files
- * (tinyasr languages all use the same VAD).
- */
-data class ModelFile(
-    val name: String,
-    val url: String,
-    val sha256: String,
-    val bytes: Long,
-    val gzBytes: Long,
-)
-
 /** A model run by tinyasr: a language model plus the shared VAD and punctuation models. */
 data class TinyAsrModel(
     override val id: String,
     override val languageName: String,
     override val language: String,
-    val asr: ModelFile,
-    val vad: ModelFile,
-    val para: ModelFile?,
+    val asr: DownloadableFile,
+    val vad: DownloadableFile,
+    val para: DownloadableFile?,
 ) : VoiceModel {
     override val engine = "TinyASR"
     override val license = "MIT"
@@ -62,7 +51,7 @@ object VoiceModels {
         "https://huggingface.co/TelegramMessenger/TinyASR/resolve/$TINYASR_REVISION/models"
 
     private fun tinyasrFile(name: String, sha256: String, bytes: Long, gzBytes: Long) =
-        ModelFile(name, "$TINYASR_URL/$name.gz", sha256, bytes, gzBytes)
+        DownloadableFile(name, "$TINYASR_URL/$name.gz", sha256, bytes, gzBytes)
 
     private val TINYASR_VAD =
         tinyasrFile(

@@ -23,6 +23,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.jossephus.valet.settings.AmharicLayout
 
 internal val RowHeight = 50.dp
 internal val RowGap = 9.dp

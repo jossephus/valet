@@ -18,20 +18,6 @@ enum class ShiftState {
     Locked,
 }
 
-enum class KeyboardLanguage {
-    English,
-    Amharic,
-}
-
-/**
- * How Amharic is typed: Latin letters transliterated (`selam` → ሰላም), or a consonant then its vowel
- * form.
- */
-enum class AmharicLayout {
-    Phonetic,
-    Syllables,
-}
-
 internal object Layouts {
     val letters: List<List<CharKey>> =
         listOf(

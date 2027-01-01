@@ -35,12 +35,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.jossephus.valet.service.asr.DownloadState
+import com.jossephus.valet.download.DownloadState
 import com.jossephus.valet.service.asr.VoiceModels
 import com.jossephus.valet.service.words.Dictionaries
+import com.jossephus.valet.settings.AmharicLayout
 import com.jossephus.valet.settings.Settings
 import com.jossephus.valet.settings.ValetSettings
-import com.jossephus.valet.ui.keyboard.AmharicLayout
 import com.jossephus.valet.ui.screens.Dictation.DictationViewModel
 import com.jossephus.valet.ui.screens.Label
 import com.jossephus.valet.ui.screens.PillButton

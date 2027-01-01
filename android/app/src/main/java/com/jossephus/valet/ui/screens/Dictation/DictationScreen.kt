@@ -28,8 +28,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jossephus.valet.R
+import com.jossephus.valet.download.DownloadState
 import com.jossephus.valet.service.asr.AsrEngine
-import com.jossephus.valet.service.asr.DownloadState
 import com.jossephus.valet.service.asr.VoiceModel
 import com.jossephus.valet.service.asr.VoiceModels
 import com.jossephus.valet.ui.screens.Label

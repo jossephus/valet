@@ -3,9 +3,9 @@ package com.jossephus.valet.ui.screens.Dictation
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.jossephus.valet.download.DownloadState
 import com.jossephus.valet.service.asr.AsrEngine
 import com.jossephus.valet.service.asr.AsrModels
-import com.jossephus.valet.service.asr.DownloadState
 import com.jossephus.valet.service.asr.VoiceModel
 import com.jossephus.valet.settings.ValetSettings
 import kotlinx.coroutines.flow.StateFlow

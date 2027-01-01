@@ -2,6 +2,8 @@ package com.jossephus.valet.service.ime
 
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
+import com.jossephus.valet.MAX_WORD
+import com.jossephus.valet.TextSink
 import com.jossephus.valet.service.words.trailingWord
 
 /** Resolve the active connection for each edit; Android replaces it between fields. */
@@ -35,9 +37,6 @@ internal class Editor(private val connection: () -> InputConnection?) : TextSink
         }
     }
 }
-
-/** Bound the text read from the host app for each word. */
-internal const val MAX_WORD = 32
 
 /** Phonetic words are composing; picker words are committed one syllable at a time. */
 internal fun TextSink.acceptSuggestion(word: String, picker: Boolean, pendingSyllable: Boolean) {
