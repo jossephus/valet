@@ -48,6 +48,9 @@ import com.jossephus.valet.ui.keyboard.Recording
 import com.jossephus.valet.ui.keyboard.ShiftState
 import com.jossephus.valet.ui.permission.MicPermissionActivity
 import com.jossephus.valet.ui.theme.ValetTheme
+import com.jossephus.valet.words.SuggestionMode
+import com.jossephus.valet.words.Suggestions
+import com.jossephus.valet.words.acceptSuggestion
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -96,7 +99,9 @@ class ValetInputMethodService :
     private val settings
         get() = ValetSettings.state.value
 
-    private val suggestions by lazy { Suggestions(applicationContext, editor) }
+    private val suggestions by lazy {
+        Suggestions(applicationContext, editor, AmharicPhonetic::transliterate)
+    }
     private val clipboard by lazy {
         KeyboardClipboard(this, scope) { clips, fresh, enabled ->
             uiState = uiState.copy(clips = clips, freshClip = fresh, clipboardEnabled = enabled)

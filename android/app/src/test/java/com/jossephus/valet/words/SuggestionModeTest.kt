@@ -1,4 +1,4 @@
-package com.jossephus.valet.service.ime
+package com.jossephus.valet.words
 
 import android.text.InputType
 import android.view.inputmethod.EditorInfo

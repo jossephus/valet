@@ -1,4 +1,4 @@
-package com.jossephus.valet.service.words
+package com.jossephus.valet.words
 
 import android.content.Context
 import androidx.core.content.edit

@@ -37,7 +37,6 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jossephus.valet.download.DownloadState
 import com.jossephus.valet.service.asr.VoiceModels
-import com.jossephus.valet.service.words.Dictionaries
 import com.jossephus.valet.settings.AmharicLayout
 import com.jossephus.valet.settings.Settings
 import com.jossephus.valet.settings.ValetSettings
@@ -47,6 +46,7 @@ import com.jossephus.valet.ui.screens.PillButton
 import com.jossephus.valet.ui.screens.SectionLabel
 import com.jossephus.valet.ui.screens.mb
 import com.jossephus.valet.ui.theme.ValetTheme
+import com.jossephus.valet.words.Dictionaries
 
 /**
  * Keys, Amharic typing, voice and about (Wereket board 17). Changes are saved as they're made; the
