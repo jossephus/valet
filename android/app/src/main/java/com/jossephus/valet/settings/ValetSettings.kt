@@ -4,9 +4,11 @@ import android.content.Context
 import androidx.core.content.edit
 import com.jossephus.valet.ui.keyboard.AmharicLayout
 import com.jossephus.valet.ui.keyboard.KeyboardLanguage
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
 
 /** What the Settings screen controls (Wereket board 17). */
 data class Settings(
@@ -47,28 +49,40 @@ object ValetSettings {
 
     fun read(context: Context): Settings {
         if (loaded) return _state.value
+        return publish(readPreferences(context))
+    }
+
+    /** The IME can be the first component started after a cold process launch. */
+    suspend fun preload(context: Context) {
+        if (loaded) return
+        val saved = withContext(Dispatchers.IO) { readPreferences(context) }
+        // The activity may have opened and changed settings in the meantime.
+        if (!loaded) publish(saved)
+    }
+
+    private fun publish(settings: Settings): Settings {
+        _state.value = settings
+        loaded = true
+        return settings
+    }
+
+    private fun readPreferences(context: Context): Settings {
         val prefs = prefs(context)
         val defaults = Settings()
         val layout = prefs.getString(KEY_AMHARIC_LAYOUT, null)
         val language = prefs.getString(KEY_LANGUAGE, null)
-        val settings =
-            Settings(
-                language =
-                    KeyboardLanguage.entries.firstOrNull { it.name == language }
-                        ?: defaults.language,
-                vibrate = prefs.getBoolean(KEY_VIBRATE, defaults.vibrate),
-                sound = prefs.getBoolean(KEY_SOUND, defaults.sound),
-                keyBubble = prefs.getBoolean(KEY_BUBBLE, defaults.keyBubble),
-                amharicLayout =
-                    AmharicLayout.entries.firstOrNull { it.name == layout }
-                        ?: defaults.amharicLayout,
-                stopOnTap = prefs.getBoolean(KEY_STOP_ON_TAP, defaults.stopOnTap),
-                clipboard = prefs.getBoolean(KEY_CLIPBOARD, defaults.clipboard),
-                suggestions = prefs.getBoolean(KEY_SUGGESTIONS, defaults.suggestions),
-            )
-        _state.value = settings
-        loaded = true
-        return settings
+        return Settings(
+            language =
+                KeyboardLanguage.entries.firstOrNull { it.name == language } ?: defaults.language,
+            vibrate = prefs.getBoolean(KEY_VIBRATE, defaults.vibrate),
+            sound = prefs.getBoolean(KEY_SOUND, defaults.sound),
+            keyBubble = prefs.getBoolean(KEY_BUBBLE, defaults.keyBubble),
+            amharicLayout =
+                AmharicLayout.entries.firstOrNull { it.name == layout } ?: defaults.amharicLayout,
+            stopOnTap = prefs.getBoolean(KEY_STOP_ON_TAP, defaults.stopOnTap),
+            clipboard = prefs.getBoolean(KEY_CLIPBOARD, defaults.clipboard),
+            suggestions = prefs.getBoolean(KEY_SUGGESTIONS, defaults.suggestions),
+        )
     }
 
     fun update(context: Context, change: (Settings) -> Settings) {

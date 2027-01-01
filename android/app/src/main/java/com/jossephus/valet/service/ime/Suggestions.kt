@@ -13,28 +13,34 @@ import kotlinx.coroutines.launch
 
 /** Keep field policy at the boundary, before reading text or touching personal history. */
 internal class Suggestions(private val context: Context, private val editor: Editor) {
-    private val store by lazy { UserWordsStore(context) }
-    private val personal by lazy { store.load() }
+    private var personal: UserWords? = null
     private val anonymous = UserWords()
     private var lexicon: Lexicon? = null
     private var loading: Job? = null
     private var mode = SuggestionMode.Off
+    private var composingPrefix: String? = null
 
     fun start(mode: SuggestionMode, scope: CoroutineScope, refresh: () -> Unit) {
         stop()
         this.mode = mode
-        if (mode == SuggestionMode.Off || lexicon != null) return
+        if (mode == SuggestionMode.Off) return
         loading =
             scope.launch {
-                lexicon = Dictionaries.load(context)
+                if (mode == SuggestionMode.Personalized) personal = UserWordsStore.load(context)
+                if (lexicon == null) lexicon = Dictionaries.load(context)
                 refresh()
             }
     }
 
     fun stop() {
         mode = SuggestionMode.Off
+        resetComposition()
         loading?.cancel()
         loading = null
+    }
+
+    fun resetComposition() {
+        composingPrefix = null
     }
 
     fun slots(composing: CharSequence, phonetic: Boolean): List<String> {
@@ -43,9 +49,12 @@ internal class Suggestions(private val context: Context, private val editor: Edi
             when (mode) {
                 SuggestionMode.Off -> return emptyList()
                 SuggestionMode.DictionaryOnly -> anonymous
-                SuggestionMode.Personalized -> personal
+                SuggestionMode.Personalized -> personal ?: anonymous
             }
-        val before = editor.textBeforeCursor(2 * MAX_WORD)?.toString().orEmpty()
+        // The text before a composing word doesn't change as the word grows or shrinks.
+        // Avoid a synchronous cross-process editor read for each subsequent keystroke.
+        if (composing.isEmpty()) composingPrefix = null
+        val before = composingPrefix ?: editor.textBeforeCursor(2 * MAX_WORD)?.toString().orEmpty()
         val typed =
             when {
                 composing.isNotEmpty() -> AmharicPhonetic.transliterate(composing.toString())
@@ -53,7 +62,8 @@ internal class Suggestions(private val context: Context, private val editor: Edi
                 else -> trailingWord(before.takeLast(MAX_WORD))
             }
         if (typed.isEmpty() && !before.endsWith(' ')) return emptyList()
-        val head = before.removeSuffix(typed)
+        val head = composingPrefix ?: before.removeSuffix(typed)
+        if (composing.isNotEmpty()) composingPrefix = head
         val previous = if (head.endsWith(' ')) trailingWord(head.trimEnd()) else null
         return barSlots(typed, words.suggest(typed, previous, history))
     }
@@ -68,7 +78,6 @@ internal class Suggestions(private val context: Context, private val editor: Edi
 
     fun learn(word: String) {
         if (mode != SuggestionMode.Personalized || word.length < 2) return
-        personal.learn(word)
-        store.save(personal)
+        UserWordsStore.learn(context, word)
     }
 }

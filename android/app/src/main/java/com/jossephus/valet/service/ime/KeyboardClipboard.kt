@@ -3,9 +3,13 @@ package com.jossephus.valet.service.ime
 import android.content.ClipboardManager
 import android.content.Context
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 internal class KeyboardClipboard(
     private val context: Context,
@@ -14,7 +18,9 @@ internal class KeyboardClipboard(
 ) {
     private var enabled = false
     private val clipStore by lazy { ClipboardStore(context) }
-    private val clipHistory by lazy { ClipboardHistory(clipStore.load()) }
+    private var clipHistory = ClipboardHistory()
+    private var ready = false
+    private var active = false
 
     /** When a clip was last pasted from the bar; hides the "Paste" chip until the next copy. */
     private var clipUsedAt = 0L
@@ -26,6 +32,11 @@ internal class KeyboardClipboard(
 
     fun start() {
         clipboardManager?.addPrimaryClipChangedListener(clipListener)
+        scope.launch {
+            clipHistory = withContext(storage) { ClipboardHistory(clipStore.load()) }
+            ready = true
+            if (active) refresh(enabled)
+        }
     }
 
     fun close() {
@@ -34,10 +45,16 @@ internal class KeyboardClipboard(
     }
 
     fun refresh(enabled: Boolean) {
+        active = true
         this.enabled = enabled
+        if (!ready) {
+            publish(emptyList(), null, enabled)
+            return
+        }
         if (!enabled && clipHistory.clips.isNotEmpty()) {
             clipHistory.clearAll()
-            clipStore.clear()
+            val store = clipStore
+            writes.launch { store.clear() }
         }
         captureClipboard()
         publishClips()
@@ -68,12 +85,13 @@ internal class KeyboardClipboard(
      * sensitive.
      */
     private fun captureClipboard() {
-        if (!enabled) return
+        if (!enabled || !ready) return
         val clip = runCatching { clipboardManager?.primaryClip }.getOrNull() ?: return
         // Password managers and banking apps set this (ClipDescription.EXTRA_IS_SENSITIVE, API 33).
         if (clip.description?.extras?.getBoolean(EXTRA_IS_SENSITIVE) == true) return
         if (clip.itemCount == 0) return
-        val text = clip.getItemAt(0).coerceToText(context)?.toString()?.trim().orEmpty()
+        // History is text-only. Resolving a URI here can block the keyboard on another app.
+        val text = clip.getItemAt(0).text?.toString()?.trim().orEmpty()
         if (text.isEmpty() || text.length > MAX_CLIP_CHARS) return
         // Seeing the same clip again on reopen isn't a new copy; keep its time so the chip doesn't
         // come back.
@@ -83,7 +101,9 @@ internal class KeyboardClipboard(
     }
 
     private fun saveClips() {
-        clipStore.save(clipHistory.clips)
+        val clips = clipHistory.clips
+        val store = clipStore
+        writes.launch { store.save(clips) }
         publishClips()
     }
 
@@ -103,6 +123,9 @@ internal class KeyboardClipboard(
     }
 
     private companion object {
+        // Keep writes ordered across service recreation, including a final clear.
+        @OptIn(ExperimentalCoroutinesApi::class) val storage = Dispatchers.IO.limitedParallelism(1)
+        val writes = CoroutineScope(SupervisorJob() + storage)
         const val EXTRA_IS_SENSITIVE = "android.content.extra.IS_SENSITIVE"
         const val MAX_CLIP_CHARS = 5_000
     }
