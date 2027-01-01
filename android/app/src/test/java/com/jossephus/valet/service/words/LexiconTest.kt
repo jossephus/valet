@@ -72,6 +72,20 @@ class LexiconTest {
     }
 
     @Test
+    fun cachedSpellingsFollowLoadedLearnedAndEvictedWords() {
+        val words = UserWords((1..UserWords.MAX).associate { "ሠላም$it" to 2 })
+        val key = Spelling.key("ሰላም")
+        assertEquals(UserWords.MAX, words.withPrefix(key).size)
+        words.learn("ሠላም")
+        assertEquals(UserWords.MAX, words.withPrefix(key).size)
+        words.forget("ሠላም1")
+        words.learn("ሠላም")
+        words.learn("ሠላም")
+        assertEquals(2, words.withPrefix(key).toMap()["ሠላም"])
+        assertEquals(words.all, words.withPrefix(key).toMap())
+    }
+
+    @Test
     fun barKeepsTheBestInTheMiddle() {
         assertEquals(listOf("አመት", "ዓመት", "ዓመታት"), barSlots("አመት", listOf("ዓመት", "አመት", "ዓመታት")))
         assertEquals(listOf("ሰላማዊ", "ሰላም", "ሰላምና"), barSlots("ሰላም", listOf("ሰላም", "ሰላማዊ", "ሰላምና")))

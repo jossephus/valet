@@ -64,11 +64,7 @@ object AsrEngine {
         withContext(dispatcher) {
             val model = AsrModels.selected(context)
             if (models != 0L && loaded == model) return@withContext models
-            if (models != 0L) {
-                NativeAsrBridge.nativeFree(models)
-                models = 0L
-                loaded = null
-            }
+            freeModels()
             _state.value = State.Loading
             try {
                 val started = SystemClock.elapsedRealtime()
@@ -92,6 +88,27 @@ object AsrEngine {
                 throw e
             }
         }
+
+    /**
+     * Keep models warm across fields, but release them when the IME is destroyed. The single worker
+     * won't run this until any recording has freed its session.
+     */
+    internal fun release() {
+        executor.execute {
+            if (models != 0L) {
+                freeModels()
+                _state.value = State.Idle
+            }
+        }
+    }
+
+    private fun freeModels() {
+        if (models == 0L) return
+        NativeAsrBridge.nativeFree(models)
+        models = 0L
+        loaded = null
+        chunkMs = 0
+    }
 
     internal fun chunkMs(): Int = chunkMs
 

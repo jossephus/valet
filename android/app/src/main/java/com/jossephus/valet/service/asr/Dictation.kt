@@ -8,6 +8,7 @@ import android.media.MediaRecorder
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -23,6 +24,7 @@ internal class Dictation(
     private val onFinished: (String?) -> Unit,
 ) {
     @Volatile private var stopRequested = false
+    @Volatile private var cancelled = false
     private val main = Handler(Looper.getMainLooper())
     // The keyboard enables auto-stop only after distinguishing a tap from a hold.
     @Volatile var stopOnEndOfUtterance = false
@@ -32,39 +34,53 @@ internal class Dictation(
         stopRequested = true
     }
 
+    /** Detach the editor immediately, including messages already queued on the main thread. */
+    fun cancel() {
+        cancelled = true
+        stop()
+    }
+
     fun start(context: Context, scope: CoroutineScope) {
         scope.launch(AsrEngine.dispatcher) {
             val error =
                 try {
-                    run(AsrEngine.ensureLoaded(context))
+                    if (!stopRequested) run(AsrEngine.ensureLoaded(context))
                     null
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     Log.e(TAG, "dictation failed", e)
                     e.message ?: e.toString()
                 }
-            main.post { onFinished(error) }
+            main.post { if (!cancelled) onFinished(error) }
         }
     }
 
     @SuppressLint(
         "MissingPermission"
     ) // Callers check RECORD_AUDIO; a SecurityException is reported.
-    private suspend fun CoroutineScope.run(models: Long) {
+    private fun CoroutineScope.run(models: Long) {
+        if (stopRequested || !isActive) return
         val session = NativeAsrBridge.nativeSessionNew(models, AsrEngine.language())
         try {
             val chunkSamples = SAMPLE_RATE * (AsrEngine.chunkMs().takeIf { it > 0 } ?: 100) / 1000
             val record = openRecorder(chunkSamples)
             try {
+                if (stopRequested || !isActive) return
                 record.startRecording()
                 if (record.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
                     throw IllegalStateException("microphone is busy")
                 }
-                stream(session, record, chunkSamples)
+                try {
+                    stream(session, record, chunkSamples)
+                } finally {
+                    record.stop()
+                }
             } finally {
-                record.stop()
                 record.release()
             }
-            deliver(AsrEvents.parse(NativeAsrBridge.nativeSessionFinish(session)))
+            if (!cancelled && isActive)
+                deliver(AsrEvents.parse(NativeAsrBridge.nativeSessionFinish(session)))
         } finally {
             NativeAsrBridge.nativeSessionFree(session)
         }
@@ -74,6 +90,7 @@ internal class Dictation(
         val buffer = FloatArray(chunkSamples)
         while (isActive && !stopRequested) {
             val read = record.read(buffer, 0, buffer.size, AudioRecord.READ_BLOCKING)
+            if (cancelled || !isActive) break
             if (read < 0) throw IllegalStateException("AudioRecord.read failed: $read")
             if (read == 0) continue
             val events = AsrEvents.parse(NativeAsrBridge.nativeSessionPush(session, buffer, read))
@@ -108,7 +125,7 @@ internal class Dictation(
     }
 
     private fun deliver(events: List<AsrEvent>) {
-        if (events.isNotEmpty()) main.post { onEvents(events) }
+        if (events.isNotEmpty()) main.post { if (!cancelled) onEvents(events) }
     }
 
     private companion object {

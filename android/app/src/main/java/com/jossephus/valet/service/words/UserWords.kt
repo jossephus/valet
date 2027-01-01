@@ -6,6 +6,7 @@ package com.jossephus.valet.service.words
  */
 class UserWords(counts: Map<String, Int> = emptyMap()) {
     private val counts = HashMap(counts)
+    private val keys = counts.keys.associateWithTo(HashMap(), Spelling::key)
 
     val all: Map<String, Int>
         get() = counts
@@ -15,18 +16,22 @@ class UserWords(counts: Map<String, Int> = emptyMap()) {
     fun learn(word: String) {
         if (word.length < 2) return
         counts[word] = count(word) + 1
+        keys.getOrPut(word) { Spelling.key(word) }
         if (counts.size > MAX) {
-            counts.entries.minByOrNull { it.value }?.let { counts.remove(it.key) }
+            counts.entries.minByOrNull { it.value }?.let { forget(it.key) }
         }
     }
 
     fun forget(word: String) {
         counts.remove(word)
+        keys.remove(word)
     }
 
     /** Words whose [Spelling.key] starts with [keyPrefix]; small, so a scan is fine. */
     fun withPrefix(keyPrefix: String): List<Pair<String, Int>> =
-        counts.filter { Spelling.key(it.key).startsWith(keyPrefix) }.map { it.key to it.value }
+        keys.mapNotNull { (word, key) ->
+            if (key.startsWith(keyPrefix)) word to count(word) else null
+        }
 
     companion object {
         const val MAX = 2_000

@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.inputmethodservice.InputMethodService
 import android.os.Build
 import android.os.SystemClock
+import android.text.InputType
 import android.util.DisplayMetrics
 import android.view.KeyEvent
 import android.view.View
@@ -48,6 +49,7 @@ import com.jossephus.valet.ui.permission.MicPermissionActivity
 import com.jossephus.valet.ui.theme.ValetTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
@@ -74,6 +76,8 @@ class ValetInputMethodService :
     override val viewModelStore = ViewModelStore()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private lateinit var preferences: Job
+    private var startField: Job? = null
     private var uiState by mutableStateOf(KeyboardUiState())
     private var bottomInsetPx by mutableIntStateOf(0)
     private var dictation: Dictation? = null
@@ -84,8 +88,6 @@ class ValetInputMethodService :
     /** The current dictation was started by a logo press that hasn't been released yet. */
     private var talkPressPending = false
 
-    /** Discard late events after cancellation or a field change. */
-    private var discarding = false
     private var lastShiftTapAt = 0L
 
     /** Phonetic Amharic: the Latin keystrokes of the word being composed. */
@@ -104,7 +106,7 @@ class ValetInputMethodService :
         super.onCreate()
         savedStateController.performRestore(null)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
-        ValetSettings.read(this)
+        preferences = scope.launch { ValetSettings.preload(applicationContext) }
         clipboard.start()
         scope.launch {
             AsrEngine.state.collectLatest { state ->
@@ -183,7 +185,17 @@ class ValetInputMethodService :
         super.onStartInputView(info, restarting)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
         phonetic.clear()
-        // Settings may have changed in the app since the keyboard was last open.
+        startField?.cancel()
+        startField =
+            scope.launch {
+                preferences.join()
+                applyFieldSettings(info)
+            }
+        // Warm the model while the user decides what to say.
+        scope.launch { runCatching { AsrEngine.ensureLoaded(this@ValetInputMethodService) } }
+    }
+
+    private fun applyFieldSettings(info: EditorInfo) {
         uiState =
             uiState.copy(
                 language = settings.language,
@@ -203,19 +215,12 @@ class ValetInputMethodService :
         suggestions.start(mode, scope, ::refreshSuggestions)
         refreshSuggestions()
         updateAutoCaps()
-        // Warm the model while the user decides what to say.
-        scope.launch { runCatching { AsrEngine.ensureLoaded(this@ValetInputMethodService) } }
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
+        startField?.cancel()
         suggestions.stop()
-        if (dictation != null) {
-            // The next field may be focused before recognition finishes.
-            if (!discarding) composer.end()
-            discarding = true
-            talkPressPending = false
-            dictation?.stop()
-        }
+        cancelDictation(discard = false)
         finishAmharicComposing()
         uiState = uiState.copy(suggestions = emptyList())
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
@@ -224,8 +229,9 @@ class ValetInputMethodService :
 
     override fun onDestroy() {
         clipboard.close()
-        dictation?.stop()
+        dictation?.cancel()
         scope.cancel()
+        AsrEngine.release()
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
         viewModelStore.clear()
         super.onDestroy()
@@ -305,12 +311,17 @@ class ValetInputMethodService :
     }
 
     override fun onCancelDictation() {
+        cancelDictation(discard = true)
+        refreshSuggestions()
+    }
+
+    private fun cancelDictation(discard: Boolean) {
         val current = dictation ?: return
-        discarding = true
+        current.cancel()
+        dictation = null
         talkPressPending = false
-        editor.batch { composer.discard() }
-        current.stop()
-        uiState = uiState.copy(recording = Recording.Finishing)
+        if (discard) editor.batch { composer.discard() } else composer.end()
+        uiState = uiState.copy(recording = Recording.Idle, status = engineStatus)
     }
 
     override fun onText(text: String) {
@@ -477,15 +488,14 @@ class ValetInputMethodService :
 
     private fun startDictation() {
         finishAmharicComposing()
-        discarding = false
         composer.begin()
         uiState = uiState.copy(recording = Recording.Listening, suggestions = emptyList())
         dictation =
             Dictation(
-                    onEvents = { events -> if (!discarding) composer.apply(events) },
+                    onEvents = composer::apply,
                     onFinished = { error ->
-                        if (!discarding) composer.end()
-                        discarding = false
+                        composer.end()
+                        talkPressPending = false
                         dictation = null
                         uiState =
                             uiState.copy(recording = Recording.Idle, status = error ?: engineStatus)
@@ -504,6 +514,10 @@ class ValetInputMethodService :
             return
         }
         val info = currentInputEditorInfo ?: return
+        if (info.inputType and CAPS_FLAGS == 0) {
+            if (uiState.shift != ShiftState.Off) uiState = uiState.copy(shift = ShiftState.Off)
+            return
+        }
         val caps =
             info.inputType != 0 &&
                 (currentInputConnection?.getCursorCapsMode(info.inputType) ?: 0) != 0
@@ -526,6 +540,7 @@ class ValetInputMethodService :
         if (phonetic.isEmpty() && uiState.pendingSyllable == null) return
         currentInputConnection?.finishComposingText()
         phonetic.clear()
+        suggestions.resetComposition()
         uiState = uiState.copy(pendingSyllable = null)
     }
 
@@ -533,6 +548,10 @@ class ValetInputMethodService :
         getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
 
     private companion object {
+        const val CAPS_FLAGS =
+            InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or
+                InputType.TYPE_TEXT_FLAG_CAP_WORDS or
+                InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
         const val DOUBLE_TAP_MS = 400L
     }
 }
