@@ -14,6 +14,7 @@ import android.view.View
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -155,7 +156,10 @@ class ValetInputMethodService :
             // padding.
             addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ -> updateBottomInset(view) }
             setContent {
-                ValetTheme { KeyboardView(uiState, bottomInsetPx, this@ValetInputMethodService) }
+                val settings by ValetSettings.state.collectAsState()
+                ValetTheme(settings.theme) {
+                    KeyboardView(uiState, bottomInsetPx, this@ValetInputMethodService)
+                }
             }
         }
     }
