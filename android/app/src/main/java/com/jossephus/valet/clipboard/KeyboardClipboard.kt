@@ -1,4 +1,4 @@
-package com.jossephus.valet.service.ime
+package com.jossephus.valet.clipboard
 
 import android.content.ClipboardManager
 import android.content.Context
