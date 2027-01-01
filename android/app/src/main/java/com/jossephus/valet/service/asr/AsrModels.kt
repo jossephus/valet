@@ -29,24 +29,22 @@ object AsrModels {
     private val downloader = Downloader("models")
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    private val _selected = MutableStateFlow(VoiceModels.DEFAULT)
-    @Volatile private var selectionRead = false
+    private var selection: MutableStateFlow<VoiceModel>? = null
 
     /** Download state of the [selected] model. */
     val state: StateFlow<DownloadState> = downloader.state
 
-    /** The picked model; read [selected] (with a context) first so the saved pick is loaded. */
-    val selectedFlow: StateFlow<VoiceModel> = _selected.asStateFlow()
-
-    /** The model the user picked, or [VoiceModels.DEFAULT]. */
-    fun selected(context: Context): VoiceModel {
-        if (!selectionRead) {
-            val id = prefs(context).getString(KEY_MODEL, null)
-            VoiceModels.byId(id)?.let { _selected.value = it }
-            selectionRead = true
-        }
-        return _selected.value
+    /** Either the keyboard or the app can be first to request the saved model. */
+    @Synchronized
+    private fun selection(context: Context): MutableStateFlow<VoiceModel> {
+        selection?.let { return it }
+        val id = prefs(context).getString(KEY_MODEL, null)
+        return MutableStateFlow(VoiceModels.byId(id) ?: VoiceModels.DEFAULT).also { selection = it }
     }
+
+    fun selectedFlow(context: Context): StateFlow<VoiceModel> = selection(context).asStateFlow()
+
+    fun selected(context: Context): VoiceModel = selection(context).value
 
     /**
      * Picks [model] for dictation. A download of the previous pick stops (its
@@ -57,11 +55,9 @@ object AsrModels {
         if (selected(context) == model) return
         downloader.reset()
         prefs(context).edit().putString(KEY_MODEL, model.id).apply()
-        _selected.value = model
+        selection(context).value = model
         scope.launch { refresh(context) }
     }
-
-    fun isInstalled(context: Context, model: VoiceModel) = downloader.isInstalled(context, model.files)
 
     suspend fun refresh(context: Context) = downloader.refresh(context, selected(context).files)
 
@@ -73,7 +69,7 @@ object AsrModels {
     fun require(context: Context, model: VoiceModel): ModelFiles {
         val files = downloader.files(context)
         if (!files.allInstalled(model.files)) {
-            if (model == _selected.value) downloader.markMissing()
+            if (model == selected(context)) downloader.markMissing()
             throw ModelsMissingException(model)
         }
         return files

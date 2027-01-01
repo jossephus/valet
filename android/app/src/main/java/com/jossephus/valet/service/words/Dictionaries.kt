@@ -4,10 +4,10 @@ import android.content.Context
 import com.jossephus.valet.service.asr.DownloadState
 import com.jossephus.valet.service.asr.Downloader
 import com.jossephus.valet.service.asr.ModelFile
+import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
 /**
@@ -28,22 +28,22 @@ object Dictionaries {
     private val downloader = Downloader("words")
     val state: StateFlow<DownloadState> = downloader.state
 
-    private val loading = Mutex()
-    @Volatile private var lexicon: Lexicon? = null
-
     suspend fun refresh(context: Context) = downloader.refresh(context, FILES)
 
     fun download(context: Context) = downloader.download(context, FILES)
 
-    /** The parsed list, or null while it isn't downloaded. Parsing takes a moment, so it's done once. */
-    suspend fun lexicon(context: Context): Lexicon? {
-        lexicon?.let { return it }
-        return loading.withLock {
-            lexicon ?: withContext(Dispatchers.Default) {
-                val files = downloader.files(context)
-                if (!files.isInstalled(AMHARIC)) return@withContext null
-                files.target(AMHARIC.name).bufferedReader().useLines { Lexicon.parse(it) }
-            }?.also { lexicon = it }
+    /** The keyboard waits through downloads and manual retries while its field is active. */
+    suspend fun load(context: Context): Lexicon? {
+        download(context)
+        state.first { it == DownloadState.Installed }
+        return try {
+            withContext(Dispatchers.IO) {
+                downloader.files(context).target(AMHARIC.name).bufferedReader().useLines { Lexicon.parse(it) }
+            }
+        } catch (_: IOException) {
+            // The file disappeared after installation. Keep typing available.
+            downloader.markMissing()
+            null
         }
     }
 }

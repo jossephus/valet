@@ -50,9 +50,11 @@ class Downloader(private val dirName: String) {
 
     /** Updates [state] from what's on disk. Hashes files once if they predate the `.ok` markers. */
     suspend fun refresh(context: Context, files: List<ModelFile>) {
-        if (_state.value is DownloadState.Downloading) return
+        val before = _state.value
+        if (before is DownloadState.Downloading) return
         val installed = withContext(Dispatchers.IO) { isInstalled(context, files) }
-        _state.value = if (installed) DownloadState.Installed else DownloadState.Missing
+        // A download may have started or finished while we were checking the disk.
+        _state.compareAndSet(before, if (installed) DownloadState.Installed else DownloadState.Missing)
     }
 
     /** Starts (or resumes) downloading [wanted] unless that's running or done. */
