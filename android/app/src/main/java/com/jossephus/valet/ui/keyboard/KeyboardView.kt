@@ -15,10 +15,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
-import com.jossephus.valet.clipboard.Clip
 import com.jossephus.valet.settings.AmharicLayout
 import com.jossephus.valet.settings.KeyboardLanguage
 import com.jossephus.valet.ui.theme.ValetTheme
+
+/** One clipboard entry as the keyboard shows it; [at] is when it was copied, in epoch ms. */
+data class ClipItem(val text: String, val at: Long, val pinned: Boolean)
 
 enum class Recording {
     Idle,
@@ -40,9 +42,9 @@ data class KeyboardUiState(
     val feedback: KeyFeedback = KeyFeedback(),
     val clipboardEnabled: Boolean = true,
     /** Clipboard history, newest first. */
-    val clips: List<Clip> = emptyList(),
+    val clips: List<ClipItem> = emptyList(),
     /** Just copied: offered as "Paste …" in the bar. */
-    val freshClip: Clip? = null,
+    val freshClipText: String? = null,
     /** Word suggestions, as the bar's slots (best in the middle); empty hides the bar. */
     val suggestions: List<String> = emptyList(),
 ) {

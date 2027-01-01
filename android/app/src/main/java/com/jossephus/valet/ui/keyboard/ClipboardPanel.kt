@@ -32,7 +32,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.jossephus.valet.clipboard.Clip
 import com.jossephus.valet.ui.theme.ValetTheme
 
 /**
@@ -40,7 +39,7 @@ import com.jossephus.valet.ui.theme.ValetTheme
  * Delete. Clear keeps pinned clips.
  */
 @Composable
-internal fun ClipboardPanel(clips: List<Clip>, actions: KeyboardActions, onBack: () -> Unit) {
+internal fun ClipboardPanel(clips: List<ClipItem>, actions: KeyboardActions, onBack: () -> Unit) {
     val colors = ValetTheme.colors
     var held by remember { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -138,7 +137,7 @@ internal fun ClipboardPanel(clips: List<Clip>, actions: KeyboardActions, onBack:
 
 @Composable
 private fun ClipCard(
-    clip: Clip,
+    clip: ClipItem,
     held: Boolean,
     onPaste: () -> Unit,
     onHold: () -> Unit,

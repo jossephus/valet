@@ -94,7 +94,7 @@ internal fun TopBar(
         } else {
             if (state.clipboardEnabled) ClipboardButton(clipboardOpen, onClipboard)
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                val fresh = state.freshClip
+                val fresh = state.freshClipText
                 when {
                     // Status (errors, hints) wins; otherwise offer what was just copied; otherwise
                     // nothing.
@@ -107,7 +107,7 @@ internal fun TopBar(
                             modifier = Modifier.padding(start = 8.dp),
                         )
                     fresh != null && !clipboardOpen ->
-                        PasteChip(fresh.text) { actions.onPasteClip(fresh.text) }
+                        PasteChip(fresh) { actions.onPasteClip(fresh) }
                 }
             }
             BasicText(
