@@ -39,6 +39,7 @@ import com.jossephus.valet.settings.ValetSettings
 import com.jossephus.valet.typing.AmharicPhonetic
 import com.jossephus.valet.typing.Shift
 import com.jossephus.valet.typing.TypingSession
+import com.jossephus.valet.ui.keyboard.ClipItem
 import com.jossephus.valet.ui.keyboard.KeyFeedback
 import com.jossephus.valet.ui.keyboard.KeyboardActions
 import com.jossephus.valet.ui.keyboard.KeyboardUiState
@@ -106,7 +107,12 @@ class ValetInputMethodService :
     }
     private val clipboard by lazy {
         KeyboardClipboard(this, scope) { clips, fresh, enabled ->
-            uiState = uiState.copy(clips = clips, freshClip = fresh, clipboardEnabled = enabled)
+            uiState =
+                uiState.copy(
+                    clips = clips.map { ClipItem(it.text, it.at, it.pinned) },
+                    freshClipText = fresh?.text,
+                    clipboardEnabled = enabled,
+                )
         }
     }
 
