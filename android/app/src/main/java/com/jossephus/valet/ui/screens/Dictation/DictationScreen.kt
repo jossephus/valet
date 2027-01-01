@@ -22,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -32,6 +33,8 @@ import com.jossephus.valet.download.DownloadState
 import com.jossephus.valet.service.asr.AsrEngine
 import com.jossephus.valet.service.asr.VoiceModel
 import com.jossephus.valet.service.asr.VoiceModels
+import com.jossephus.valet.settings.ThemeMode
+import com.jossephus.valet.settings.ValetSettings
 import com.jossephus.valet.ui.screens.Label
 import com.jossephus.valet.ui.screens.Logo
 import com.jossephus.valet.ui.screens.PillButton
@@ -75,21 +78,8 @@ fun DictationScreen(
         ) {
             Logo(22.dp, colors.accent)
             Label("Valet", 15.sp, colors.text, FontWeight.Bold, Modifier.weight(1f))
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier =
-                    Modifier.size(36.dp)
-                        .clip(CircleShape)
-                        .background(colors.background)
-                        .clickable(onClick = onSettings),
-            ) {
-                Image(
-                    painter = painterResource(R.drawable.ic_settings),
-                    contentDescription = "Settings",
-                    colorFilter = ColorFilter.tint(colors.text),
-                    modifier = Modifier.size(18.dp),
-                )
-            }
+            ThemeToggle()
+            HeaderButton(R.drawable.ic_settings, "Settings", onSettings)
         }
         Row(
             modifier = Modifier.padding(top = 14.dp),
@@ -146,6 +136,44 @@ private fun engineLine(state: AsrEngine.State, models: DownloadState, model: Voi
     }
 
 /** Shown only while setup is undone: what's wrong and the one button that fixes it. */
+/**
+ * Flips between light and dark from home. The icon shows where a tap goes (sun → light); Settings
+ * can set it back to following the phone.
+ */
+@Composable
+private fun ThemeToggle() {
+    val context = LocalContext.current
+    val dark = ValetTheme.dark
+    HeaderButton(
+        if (dark) R.drawable.ic_sun else R.drawable.ic_moon,
+        if (dark) "Use light theme" else "Use dark theme",
+    ) {
+        ValetSettings.update(context) {
+            it.copy(theme = if (dark) ThemeMode.Light else ThemeMode.Dark)
+        }
+    }
+}
+
+@Composable
+private fun HeaderButton(icon: Int, description: String, onClick: () -> Unit) {
+    val colors = ValetTheme.colors
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier =
+            Modifier.size(36.dp)
+                .clip(CircleShape)
+                .background(colors.background)
+                .clickable(onClickLabel = description, onClick = onClick),
+    ) {
+        Image(
+            painter = painterResource(icon),
+            contentDescription = description,
+            colorFilter = ColorFilter.tint(colors.text),
+            modifier = Modifier.size(18.dp),
+        )
+    }
+}
+
 @Composable
 private fun Attention(title: String, hint: String, action: String, onAction: () -> Unit) {
     val colors = ValetTheme.colors

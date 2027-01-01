@@ -39,6 +39,7 @@ import com.jossephus.valet.download.DownloadState
 import com.jossephus.valet.service.asr.VoiceModels
 import com.jossephus.valet.settings.AmharicLayout
 import com.jossephus.valet.settings.Settings
+import com.jossephus.valet.settings.ThemeMode
 import com.jossephus.valet.settings.ValetSettings
 import com.jossephus.valet.ui.screens.Dictation.DictationViewModel
 import com.jossephus.valet.ui.screens.Label
@@ -98,6 +99,23 @@ fun SettingsScreen(viewModel: DictationViewModel, onChangeModel: () -> Unit, onB
             modifier = Modifier.padding(top = 18.dp, bottom = 4.dp),
         )
 
+        Section("APPEARANCE") {
+            RadioRow(
+                "Match the phone",
+                "Follows dark mode in system settings",
+                settings.theme == ThemeMode.System,
+            ) {
+                update { it.copy(theme = ThemeMode.System) }
+            }
+            Divider()
+            RadioRow("Light", "Snow keys on a frost tray", settings.theme == ThemeMode.Light) {
+                update { it.copy(theme = ThemeMode.Light) }
+            }
+            Divider()
+            RadioRow("Dark", "Charcoal keys, easier at night", settings.theme == ThemeMode.Dark) {
+                update { it.copy(theme = ThemeMode.Dark) }
+            }
+        }
         Section("KEYS") {
             ToggleRow("Vibrate on keypress", null, settings.vibrate) { on ->
                 update { it.copy(vibrate = on) }

@@ -22,6 +22,13 @@ enum class AmharicLayout {
     Syllables,
 }
 
+/** Light or dark colours for the app and keyboard; [System] follows the phone's dark mode. */
+enum class ThemeMode {
+    System,
+    Light,
+    Dark,
+}
+
 /** What the Settings screen controls (Wereket board 17). */
 data class Settings(
     val language: KeyboardLanguage = KeyboardLanguage.English,
@@ -36,6 +43,7 @@ data class Settings(
     val clipboard: Boolean = true,
     /** Amharic word suggestions above the keys. */
     val suggestions: Boolean = true,
+    val theme: ThemeMode = ThemeMode.System,
 )
 
 /**
@@ -52,6 +60,7 @@ object ValetSettings {
     private const val KEY_STOP_ON_TAP = "stop_on_tap"
     private const val KEY_CLIPBOARD = "clipboard"
     private const val KEY_SUGGESTIONS = "suggestions"
+    private const val KEY_THEME = "theme"
 
     private val _state = MutableStateFlow(Settings())
     private var loaded = false
@@ -83,6 +92,7 @@ object ValetSettings {
         val defaults = Settings()
         val layout = prefs.getString(KEY_AMHARIC_LAYOUT, null)
         val language = prefs.getString(KEY_LANGUAGE, null)
+        val theme = prefs.getString(KEY_THEME, null)
         return Settings(
             language =
                 KeyboardLanguage.entries.firstOrNull { it.name == language } ?: defaults.language,
@@ -94,6 +104,7 @@ object ValetSettings {
             stopOnTap = prefs.getBoolean(KEY_STOP_ON_TAP, defaults.stopOnTap),
             clipboard = prefs.getBoolean(KEY_CLIPBOARD, defaults.clipboard),
             suggestions = prefs.getBoolean(KEY_SUGGESTIONS, defaults.suggestions),
+            theme = ThemeMode.entries.firstOrNull { it.name == theme } ?: defaults.theme,
         )
     }
 
@@ -109,6 +120,7 @@ object ValetSettings {
             putBoolean(KEY_STOP_ON_TAP, next.stopOnTap)
             putBoolean(KEY_CLIPBOARD, next.clipboard)
             putBoolean(KEY_SUGGESTIONS, next.suggestions)
+            putString(KEY_THEME, next.theme.name)
         }
         _state.value = next
     }
