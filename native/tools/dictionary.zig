@@ -4,7 +4,7 @@
 //! and checksum. The checksum covers the unpacked text, and rebuilding with the same input gives
 //! the same text, so the app's checksum can be checked against this tool.
 //!
-//!   zig build run -Doptimize=ReleaseFast -- <afriberta amharic train.txt> am-words-1.txt.gz
+//!   cd native && zig build dictionary -- <afriberta amharic train.txt> am-words-1.txt.gz
 //!
 //! Output (gzipped UTF-8 text, one record per line, tab-separated):
 //!   # comment lines (format version, source, license)

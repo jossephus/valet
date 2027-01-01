@@ -20,6 +20,7 @@
         "build.zig.zon",
         "build",
         "src",
+        "tools",
         "rust-toolchain.toml",
     },
 }

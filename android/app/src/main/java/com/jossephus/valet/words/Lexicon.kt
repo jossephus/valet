@@ -1,7 +1,7 @@
 package com.jossephus.valet.words
 
 /**
- * Amharic word suggestions from the downloaded word list (tools/dictionary/dictionary.zig) plus the
+ * Amharic word suggestions from the downloaded word list (native/tools/dictionary.zig) plus the
  * words this user has typed. Pure, so ranking is testable.
  *
  * Words are found by their [Spelling.key], so typing አመት finds ዓመት: phonetic typing can't tell
@@ -120,7 +120,7 @@ private constructor(
         private const val SHORT_PREFIX = 2
         private const val SHORT_PREFIX_TOP = 40
 
-        /** Parses the word list format (see tools/dictionary/dictionary.zig). */
+        /** Parses the word list format (see native/tools/dictionary.zig). */
         fun parse(lines: Sequence<String>): Lexicon {
             val words = ArrayList<String>(100_000)
             val counts = ArrayList<Int>(100_000)

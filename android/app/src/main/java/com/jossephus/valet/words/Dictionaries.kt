@@ -12,8 +12,8 @@ import kotlinx.coroutines.withContext
 
 /**
  * The Amharic word list for suggestions, downloaded on first use (0.9 MB) rather than shipped in
- * the APK. Built by tools/dictionary from the AfriBERTa corpus (Apache-2.0); the checksum pins that
- * exact build.
+ * the APK. Built by native/tools/dictionary.zig from the AfriBERTa corpus (Apache-2.0); the
+ * checksum pins that exact build.
  */
 object Dictionaries {
     val AMHARIC =
