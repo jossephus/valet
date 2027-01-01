@@ -6,7 +6,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /** Minimal editor model: committed text plus a composing region at the cursor. */
-private class FakeEditor(var text: String = "") : TextSink {
+internal class FakeEditor(var text: String = "") : TextSink {
     var region = ""
     val visible get() = text + region
 
