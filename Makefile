@@ -1,4 +1,4 @@
-.PHONY: build apk app test fmt fmt-check lint
+.PHONY: build apk app test fmt fmt-check lint archlint
 
 # Rust toolchain: the Nix devshell provides cargo via rustup. Outside it, point
 # RUST_TOOLCHAIN at a toolchain dir (e.g. ~/.rustup/toolchains/1.98.1-aarch64-apple-darwin).
@@ -29,5 +29,10 @@ fmt:
 fmt-check:
 	ktfmt --kotlinlang-style --dry-run --set-exit-if-changed $(KT_FILES)
 
-lint: fmt-check
+lint: fmt-check archlint
 	cd android && ./gradlew lintDebug
+
+# Package layering for the Android app; the rules live in tools/archlint/archlint.zig.
+archlint:
+	zig test tools/archlint/archlint.zig
+	zig run tools/archlint/archlint.zig -- android/app/src/main/java/com/jossephus/valet

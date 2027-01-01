@@ -40,6 +40,8 @@
       in {
         packages = {
           inherit (pkgs) android-sdk ktfmt;
+          # Same Zig as the devshell, for CI jobs that only need Zig (archlint).
+          zig = pkgs.zigpkgs."0.17.0";
         };
 
         devShell = import ./devshell.nix {inherit pkgs;};

@@ -119,3 +119,18 @@ Inspired by [TigerStyle](https://github.com/tigerbeetle/tigerbeetle/blob/main/do
   the file name (`am-words-N`) together with those. Ranking lives in `Lexicon`; `Spelling.key`
   folds letters that sound alike (ሀ/ሐ/ኀ, ሰ/ሠ, አ/ዐ, ጸ/ፀ).
 - tinyasr objects are not thread-safe: every native call goes through `AsrEngine.dispatcher`.
+
+## Android package layering
+
+`make archlint` (run in CI) enforces this; the rules table is in `tools/archlint/archlint.zig`.
+
+- Leaves import nothing from the app: `download/` (Downloader, FileInstaller, DownloadableFile),
+  `settings/` (ValetSettings, KeyboardLanguage, AmharicLayout), `ui/theme/`, and the root-package
+  `TextSink.kt` (TextSink, MAX_WORD).
+- Features never import each other: `typing/` (TypingSession, AmharicPhonetic, Ethiopic) may use
+  settings and TextSink; `words/` (Dictionaries, Lexicon, Suggestions) may use download and
+  TextSink; `service/asr/` (voice) may use download; `clipboard/` uses nothing.
+- `ui/keyboard/` is a renderer: plain data in, `KeyboardActions` out. It may use settings,
+  `ui/theme` and `R`, and owns its own types (`ClipItem`, `ShiftState`).
+- Composition roots wire features together and may import anything, but no cycles:
+  `service/ime/` (ValetInputMethodService, Editor), `ui/screens/`, `MainActivity`.
