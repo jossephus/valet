@@ -41,12 +41,14 @@ internal fun KeyGrid(
     actions: KeyboardActions,
     onPage: (KeyboardPage) -> Unit,
 ) {
-    val rows = when (page) {
-        KeyboardPage.Symbols -> Layouts.symbols
-        KeyboardPage.MoreSymbols ->
-            if (amharic) Layouts.moreSymbols.take(2) + listOf(Layouts.geezSymbols) else Layouts.moreSymbols
-        else -> Layouts.letters
-    }
+    val rows =
+        when (page) {
+            KeyboardPage.Symbols -> Layouts.symbols
+            KeyboardPage.MoreSymbols ->
+                if (amharic) Layouts.moreSymbols.take(2) + listOf(Layouts.geezSymbols)
+                else Layouts.moreSymbols
+            else -> Layouts.letters
+        }
     val upper = page == KeyboardPage.Letters && shift != ShiftState.Off
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(RowGap)) {
         KeyRow { rows[0].forEach { CharacterKey(it, upper, actions) } }
@@ -58,26 +60,46 @@ internal fun KeyGrid(
         }
         KeyRow {
             when (page) {
-                KeyboardPage.Letters -> Key(
-                    label = if (shift == ShiftState.Locked) "⇪" else "⇧",
-                    weight = 1.5f,
-                    special = true,
-                    highlighted = shift != ShiftState.Off,
-                    onTap = actions::onShift,
-                )
-                KeyboardPage.Symbols -> Key("=\\<", weight = 1.5f, special = true, fontSize = 15.sp) { onPage(KeyboardPage.MoreSymbols) }
-                else -> Key("?123", weight = 1.5f, special = true, fontSize = 15.sp) { onPage(KeyboardPage.Symbols) }
+                KeyboardPage.Letters ->
+                    Key(
+                        label = if (shift == ShiftState.Locked) "⇪" else "⇧",
+                        weight = 1.5f,
+                        special = true,
+                        highlighted = shift != ShiftState.Off,
+                        onTap = actions::onShift,
+                    )
+                KeyboardPage.Symbols ->
+                    Key("=\\<", weight = 1.5f, special = true, fontSize = 15.sp) {
+                        onPage(KeyboardPage.MoreSymbols)
+                    }
+                else ->
+                    Key("?123", weight = 1.5f, special = true, fontSize = 15.sp) {
+                        onPage(KeyboardPage.Symbols)
+                    }
             }
             rows[2].forEach { CharacterKey(it, upper, actions) }
-            Key("⌫", weight = 1.5f, special = true, fontSize = 20.sp, repeat = true, onTap = actions::onBackspace)
+            Key(
+                "⌫",
+                weight = 1.5f,
+                special = true,
+                fontSize = 20.sp,
+                repeat = true,
+                onTap = actions::onBackspace,
+            )
         }
-        BottomRow(amharic, enterLabel, actions, onLetters = page == KeyboardPage.Letters, onPage = onPage)
+        BottomRow(
+            amharic,
+            enterLabel,
+            actions,
+            onLetters = page == KeyboardPage.Letters,
+            onPage = onPage,
+        )
     }
 }
 
 /**
- * Amharic by syllable, as on fyn ግዕዝ: tap a consonant to type its first form,
- * then pick another vowel form from the top row, which otherwise holds Ge'ez punctuation.
+ * Amharic by syllable, as on fyn ግዕዝ: tap a consonant to type its first form, then pick another
+ * vowel form from the top row, which otherwise holds Ge'ez punctuation.
  */
 @Composable
 internal fun SyllableGrid(
@@ -91,17 +113,33 @@ internal fun SyllableGrid(
             if (pending != null) {
                 val forms = Ethiopic.forms(pending)
                 forms.forEach { form ->
-                    Key(form, special = true, bubble = true, fontSize = if (forms.size > 8) 18.sp else 22.sp) { actions.onSyllableForm(form) }
+                    Key(
+                        form,
+                        special = true,
+                        bubble = true,
+                        fontSize = if (forms.size > 8) 18.sp else 22.sp,
+                    ) {
+                        actions.onSyllableForm(form)
+                    }
                 }
             } else {
-                Layouts.geezPunctuation.forEach { mark -> Key(mark, special = true, bubble = true) { actions.onText(mark) } }
+                Layouts.geezPunctuation.forEach { mark ->
+                    Key(mark, special = true, bubble = true) { actions.onText(mark) }
+                }
             }
         }
         KeyRow { Layouts.syllables[0].forEach { SyllableKey(it, actions) } }
         KeyRow { Layouts.syllables[1].forEach { SyllableKey(it, actions) } }
         KeyRow {
             Layouts.syllables[2].forEach { SyllableKey(it, actions) }
-            Key("⌫", weight = 3f, special = true, fontSize = 20.sp, repeat = true, onTap = actions::onBackspace)
+            Key(
+                "⌫",
+                weight = 3f,
+                special = true,
+                fontSize = 20.sp,
+                repeat = true,
+                onTap = actions::onBackspace,
+            )
         }
         BottomRow(true, enterLabel, actions, onLetters = true, onPage = onPage)
     }
@@ -131,15 +169,29 @@ private fun ColumnScope.BottomRow(
     val stop = if (amharic) "።" else "."
     KeyRow {
         if (onLetters) {
-            Key("?123", weight = 1.5f, special = true, fontSize = 15.sp) { onPage(KeyboardPage.Symbols) }
+            Key("?123", weight = 1.5f, special = true, fontSize = 15.sp) {
+                onPage(KeyboardPage.Symbols)
+            }
         } else {
-            Key(if (amharic) "ሀሁ" else "ABC", weight = 1.5f, special = true, fontSize = 15.sp) { onPage(KeyboardPage.Letters) }
+            Key(if (amharic) "ሀሁ" else "ABC", weight = 1.5f, special = true, fontSize = 15.sp) {
+                onPage(KeyboardPage.Letters)
+            }
         }
-        Key(comma, special = true, hint = if (amharic) "፤" else null, onLongPress = if (amharic) ({ actions.onText("፤") }) else null) {
+        Key(
+            comma,
+            special = true,
+            hint = if (amharic) "፤" else null,
+            onLongPress = if (amharic) ({ actions.onText("፤") }) else null,
+        ) {
             actions.onText(comma)
         }
         // Names the language a tap switches to.
-        Key(if (amharic) "EN" else "አማ", special = true, fontSize = 15.sp, onTap = actions::onToggleLanguage)
+        Key(
+            if (amharic) "EN" else "አማ",
+            special = true,
+            fontSize = 15.sp,
+            onTap = actions::onToggleLanguage,
+        )
         Key("\u263A\uFE0E", special = true, fontSize = 24.sp) { onPage(KeyboardPage.Emoji) }
         Key(
             if (amharic) "አማርኛ" else "English",
@@ -148,7 +200,12 @@ private fun ColumnScope.BottomRow(
             onLongPress = actions::onPickKeyboard,
             onTap = actions::onSpace,
         )
-        Key(stop, special = true, hint = if (amharic) "፡" else null, onLongPress = if (amharic) ({ actions.onText("፡") }) else null) {
+        Key(
+            stop,
+            special = true,
+            hint = if (amharic) "፡" else null,
+            onLongPress = if (amharic) ({ actions.onText("፡") }) else null,
+        ) {
             actions.onText(stop)
         }
         Key(enterLabel, weight = 1.5f, special = true, fontSize = 24.sp, onTap = actions::onEnter)
@@ -186,29 +243,36 @@ internal fun EmojiPanel(actions: KeyboardActions, onBack: () -> Unit) {
             items(Layouts.emoji) { emoji ->
                 Box(
                     contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .height(44.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .clickable { actions.onText(emoji) },
+                    modifier =
+                        Modifier.height(44.dp).clip(RoundedCornerShape(6.dp)).clickable {
+                            actions.onText(emoji)
+                        },
                 ) {
                     BasicText(emoji, style = TextStyle(fontSize = 24.sp))
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().height(RowHeight), horizontalArrangement = Arrangement.spacedBy(KeyGap)) {
+        Row(
+            Modifier.fillMaxWidth().height(RowHeight),
+            horizontalArrangement = Arrangement.spacedBy(KeyGap),
+        ) {
             Key("ABC", weight = 1.5f, special = true, fontSize = 15.sp, onTap = onBack)
             Key("space", weight = 5f, fontSize = 15.sp, onTap = actions::onSpace)
-            Key("⌫", weight = 1.5f, special = true, fontSize = 20.sp, repeat = true, onTap = actions::onBackspace)
+            Key(
+                "⌫",
+                weight = 1.5f,
+                special = true,
+                fontSize = 20.sp,
+                repeat = true,
+                onTap = actions::onBackspace,
+            )
         }
     }
 }
 
 @Composable
 internal fun MenuPanel(amharicLayout: AmharicLayout, actions: KeyboardActions, onBack: () -> Unit) {
-    Column(
-        verticalArrangement = Arrangement.spacedBy(RowGap),
-        modifier = Modifier.fillMaxSize(),
-    ) {
+    Column(verticalArrangement = Arrangement.spacedBy(RowGap), modifier = Modifier.fillMaxSize()) {
         KeyRow {
             Key("Next keyboard", fontSize = 15.sp, special = true) {
                 onBack()
@@ -224,10 +288,11 @@ internal fun MenuPanel(amharicLayout: AmharicLayout, actions: KeyboardActions, o
                 onBack()
                 actions.onOpenSettings()
             }
-            val layout = when (amharicLayout) {
-                AmharicLayout.Phonetic -> "Amharic: phonetic"
-                AmharicLayout.Syllables -> "Amharic: ሀ ሁ ሂ picker"
-            }
+            val layout =
+                when (amharicLayout) {
+                    AmharicLayout.Phonetic -> "Amharic: phonetic"
+                    AmharicLayout.Syllables -> "Amharic: ሀ ሁ ሂ picker"
+                }
             Key(layout, fontSize = 15.sp, special = true) {
                 onBack()
                 actions.onToggleAmharicLayout()

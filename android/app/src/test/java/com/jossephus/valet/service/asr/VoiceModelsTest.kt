@@ -14,9 +14,11 @@ class VoiceModelsTest {
     /** Files share one directory, so one name must always mean the same bytes. */
     @Test
     fun aFileNameAlwaysMeansTheSameFile() {
-        VoiceModels.ALL.flatMap { it.files }.groupBy { it.name }.forEach { (name, files) ->
-            assertEquals("$name differs between models", 1, files.toSet().size)
-        }
+        VoiceModels.ALL.flatMap { it.files }
+            .groupBy { it.name }
+            .forEach { (name, files) ->
+                assertEquals("$name differs between models", 1, files.toSet().size)
+            }
     }
 
     @Test

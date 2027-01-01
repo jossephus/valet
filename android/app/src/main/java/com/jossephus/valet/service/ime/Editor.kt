@@ -6,7 +6,8 @@ import com.jossephus.valet.service.words.trailingWord
 
 /** Resolve the active connection for each edit; Android replaces it between fields. */
 internal class Editor(private val connection: () -> InputConnection?) : TextSink {
-    override fun textBeforeCursor(length: Int): CharSequence? = connection()?.getTextBeforeCursor(length, 0)
+    override fun textBeforeCursor(length: Int): CharSequence? =
+        connection()?.getTextBeforeCursor(length, 0)
 
     override fun setComposing(text: String) {
         connection()?.setComposingText(text, 1)
@@ -57,7 +58,9 @@ internal fun TextSink.acceptSuggestion(word: String, picker: Boolean, pendingSyl
 internal fun EditorInfo.editorAction(): Int? {
     if (imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION != 0) return null
     val action = imeOptions and EditorInfo.IME_MASK_ACTION
-    return action.takeIf { it != EditorInfo.IME_ACTION_NONE && it != EditorInfo.IME_ACTION_UNSPECIFIED }
+    return action.takeIf {
+        it != EditorInfo.IME_ACTION_NONE && it != EditorInfo.IME_ACTION_UNSPECIFIED
+    }
 }
 
 internal fun EditorInfo.enterLabel(): String =

@@ -25,31 +25,34 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.layout.layout
-import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import com.jossephus.valet.ui.theme.ValetTheme
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Press feedback from Settings; the keyboard provides it around its keys. */
-data class KeyFeedback(val vibrate: Boolean = true, val sound: Boolean = false, val bubble: Boolean = true)
+data class KeyFeedback(
+    val vibrate: Boolean = true,
+    val sound: Boolean = false,
+    val bubble: Boolean = true,
+)
 
 val LocalKeyFeedback = staticCompositionLocalOf { KeyFeedback() }
 
 /**
- * A labelled key in a [KeyRow]; `special` keys (shift, ⌫, ?123, ↵) use the
- * lighter shade. [bubble] keys show their label above the finger while held;
- * by default letters do and special keys don't.
+ * A labelled key in a [KeyRow]; `special` keys (shift, ⌫, ?123, ↵) use the lighter shade. [bubble]
+ * keys show their label above the finger while held; by default letters do and special keys don't.
  */
 @Composable
 internal fun RowScope.Key(
@@ -65,11 +68,12 @@ internal fun RowScope.Key(
     onTap: () -> Unit,
 ) {
     val colors = ValetTheme.colors
-    val background = when {
-        highlighted -> colors.text
-        special -> colors.keySpecial
-        else -> colors.key
-    }
+    val background =
+        when {
+            highlighted -> colors.text
+            special -> colors.keySpecial
+            else -> colors.key
+        }
     KeySurface(
         modifier = Modifier.weight(weight).fillMaxHeight(),
         color = background,
@@ -82,7 +86,11 @@ internal fun RowScope.Key(
     ) {
         BasicText(
             label,
-            style = TextStyle(color = if (highlighted) colors.background else colors.text, fontSize = fontSize),
+            style =
+                TextStyle(
+                    color = if (highlighted) colors.background else colors.text,
+                    fontSize = fontSize,
+                ),
             modifier = Modifier.align(Alignment.Center),
         )
         if (hint != null) {
@@ -96,9 +104,9 @@ internal fun RowScope.Key(
 }
 
 /**
- * A key with press feedback (vibration, click and the [bubble] above the
- * finger, as Settings asks). `repeat` keys fire on touch-down and keep firing
- * while held (backspace); others fire on release, or [onLongPress] when held.
+ * A key with press feedback (vibration, click and the [bubble] above the finger, as Settings asks).
+ * `repeat` keys fire on touch-down and keep firing while held (backspace); others fire on release,
+ * or [onLongPress] when held.
  */
 @Composable
 internal fun KeySurface(
@@ -122,36 +130,40 @@ internal fun KeySurface(
     // Raised while pressed so the bubble draws over the neighbouring keys.
     Box(modifier.zIndex(if (pressed) 1f else 0f)) {
         Box(
-            modifier = Modifier.matchParentSize()
-                .clip(RoundedCornerShape(7.dp))
-                .background(if (pressed) pressedColor else color)
-                .pointerInput(repeat) {
-                    awaitEachGesture {
-                        awaitFirstDown()
-                        pressed = true
-                        if (feedback.vibrate) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                        if (feedback.sound) audio?.playSoundEffect(AudioManager.FX_KEYPRESS_STANDARD, -1f)
-                        var longFired = false
-                        val timer: Job = scope.launch {
-                            if (repeat) {
-                                tap()
-                                delay(longPressTimeout)
-                                while (true) {
-                                    tap()
-                                    delay(REPEAT_INTERVAL_MS)
+            modifier =
+                Modifier.matchParentSize()
+                    .clip(RoundedCornerShape(7.dp))
+                    .background(if (pressed) pressedColor else color)
+                    .pointerInput(repeat) {
+                        awaitEachGesture {
+                            awaitFirstDown()
+                            pressed = true
+                            if (feedback.vibrate)
+                                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                            if (feedback.sound)
+                                audio?.playSoundEffect(AudioManager.FX_KEYPRESS_STANDARD, -1f)
+                            var longFired = false
+                            val timer: Job =
+                                scope.launch {
+                                    if (repeat) {
+                                        tap()
+                                        delay(longPressTimeout)
+                                        while (true) {
+                                            tap()
+                                            delay(REPEAT_INTERVAL_MS)
+                                        }
+                                    } else if (longPress != null) {
+                                        delay(longPressTimeout)
+                                        longFired = true
+                                        longPress?.invoke()
+                                    }
                                 }
-                            } else if (longPress != null) {
-                                delay(longPressTimeout)
-                                longFired = true
-                                longPress?.invoke()
-                            }
+                            val up = waitForUpOrCancellation()
+                            timer.cancel()
+                            pressed = false
+                            if (up != null && !repeat && !longFired) tap()
                         }
-                        val up = waitForUpOrCancellation()
-                        timer.cancel()
-                        pressed = false
-                        if (up != null && !repeat && !longFired) tap()
-                    }
-                },
+                    },
             content = content,
         )
         if (pressed && bubble != null && feedback.bubble) KeyBubble(bubble)
@@ -159,10 +171,9 @@ internal fun KeySurface(
 }
 
 /**
- * The pressed key's label in a card just above it, wider than the key, so the
- * finger doesn't hide which letter it's on. It's laid out at the key's size and
- * drawn outside it; nothing above clips, and the top row's bubble lands on the
- * keyboard's own top bar.
+ * The pressed key's label in a card just above it, wider than the key, so the finger doesn't hide
+ * which letter it's on. It's laid out at the key's size and drawn outside it; nothing above clips,
+ * and the top row's bubble lands on the keyboard's own top bar.
  */
 @Composable
 private fun BoxScope.KeyBubble(label: String) {
@@ -170,17 +181,22 @@ private fun BoxScope.KeyBubble(label: String) {
     val shape = RoundedCornerShape(12.dp)
     Box(
         contentAlignment = Alignment.Center,
-        modifier = Modifier.matchParentSize()
-            .layout { measurable, constraints ->
-                val width = maxOf((constraints.maxWidth * 1.5f).toInt(), BubbleMinWidth.roundToPx())
-                val height = BubbleHeight.roundToPx()
-                val placeable = measurable.measure(Constraints.fixed(width, height))
-                layout(constraints.maxWidth, constraints.maxHeight) {
-                    placeable.place((constraints.maxWidth - width) / 2, -height - BubbleGap.roundToPx())
+        modifier =
+            Modifier.matchParentSize()
+                .layout { measurable, constraints ->
+                    val width =
+                        maxOf((constraints.maxWidth * 1.5f).toInt(), BubbleMinWidth.roundToPx())
+                    val height = BubbleHeight.roundToPx()
+                    val placeable = measurable.measure(Constraints.fixed(width, height))
+                    layout(constraints.maxWidth, constraints.maxHeight) {
+                        placeable.place(
+                            (constraints.maxWidth - width) / 2,
+                            -height - BubbleGap.roundToPx(),
+                        )
+                    }
                 }
-            }
-            .shadow(6.dp, shape)
-            .background(colors.key, shape),
+                .shadow(6.dp, shape)
+                .background(colors.key, shape),
     ) {
         BasicText(label, style = TextStyle(color = colors.text, fontSize = 32.sp))
     }

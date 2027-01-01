@@ -7,21 +7,24 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class LexiconTest {
-    private val lexicon = Lexicon.parse(
-        """
-        # valet-dict 1 am
-        w	ዓመት	900
-        w	ዓመታት	500
-        w	አመት	20
-        w	ሥራ	800
-        w	ስራ	300
-        w	ሰዓት	400
-        w	አዲስ	1000
-        w	አበባ	700
-        w	አድርጎ	50
-        n	6	7,8
-        """.trimIndent().lineSequence(),
-    )
+    private val lexicon =
+        Lexicon.parse(
+            """
+            # valet-dict 1 am
+            w	ዓመት	900
+            w	ዓመታት	500
+            w	አመት	20
+            w	ሥራ	800
+            w	ስራ	300
+            w	ሰዓት	400
+            w	አዲስ	1000
+            w	አበባ	700
+            w	አድርጎ	50
+            n	6	7,8
+            """
+                .trimIndent()
+                .lineSequence()
+        )
     private val none = UserWords()
 
     @Test
@@ -83,8 +86,22 @@ class LexiconTest {
     fun realListSanity() {
         val path = System.getenv("VALET_WORDS") ?: ""
         assumeTrue(File(path).isFile)
-        val real = GZIPInputStream(File(path).inputStream()).bufferedReader().useLines { Lexicon.parse(it.toList().asSequence()) }
-        for ((typed, prev) in listOf("አመት" to null, "ስራ" to null, "ሰኣት" to null, "ህግ" to null, "መጽሀፍ" to null, "ሰላ" to null, "እን" to null, "" to "አዲስ", "" to "እንዴት")) {
+        val real =
+            GZIPInputStream(File(path).inputStream()).bufferedReader().useLines {
+                Lexicon.parse(it.toList().asSequence())
+            }
+        for ((typed, prev) in
+            listOf(
+                "አመት" to null,
+                "ስራ" to null,
+                "ሰኣት" to null,
+                "ህግ" to null,
+                "መጽሀፍ" to null,
+                "ሰላ" to null,
+                "እን" to null,
+                "" to "አዲስ",
+                "" to "እንዴት",
+            )) {
             println("${prev ?: ""} [$typed] → ${real.suggest(typed, prev, none)}")
         }
         val started = System.nanoTime()

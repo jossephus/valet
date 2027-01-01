@@ -6,7 +6,7 @@ with pkgs;
   devshell.mkShell {
     name = "valet";
     motd = ''
-      Valet dev shell: `make build` (Zig + Rust .so), `make models`, `make apk`.
+      Valet dev shell: `make build` (Zig + Rust .so), `make apk`, `make test`.
     '';
     env = [
       {
@@ -38,7 +38,5 @@ with pkgs;
       rustup
       cmake
       ktfmt
-      ktlint
-
     ];
   }

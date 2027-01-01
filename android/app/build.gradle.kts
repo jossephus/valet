@@ -34,7 +34,12 @@ android {
             val keyAliasEnv = System.getenv("KEY_ALIAS")
             val keyPasswordEnv = System.getenv("KEY_PASSWORD")
 
-            if (keystorePassword != null && keyAliasEnv != null && keyPasswordEnv != null && keystoreFile.exists()) {
+            if (
+                keystorePassword != null &&
+                    keyAliasEnv != null &&
+                    keyPasswordEnv != null &&
+                    keystoreFile.exists()
+            ) {
                 storeFile = keystoreFile
                 storePassword = keystorePassword
                 keyAlias = keyAliasEnv
@@ -50,10 +55,11 @@ android {
             // Without the CI keystore (local builds), sign with the debug key so
             // assembleRelease still produces an installable APK.
             val release = signingConfigs.getByName("release")
-            signingConfig = if (release.storeFile != null) release else signingConfigs.getByName("debug")
+            signingConfig =
+                if (release.storeFile != null) release else signingConfigs.getByName("debug")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro"
+                "proguard-rules.pro",
             )
         }
     }
@@ -61,9 +67,7 @@ android {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
     }
-    buildFeatures {
-        compose = true
-    }
+    buildFeatures { compose = true }
     packaging { jniLibs.useLegacyPackaging = true }
 }
 
@@ -72,14 +76,19 @@ kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarg
 // The native library is produced outside Gradle (`make build`); fail early
 // with a pointer instead of crashing at runtime. Models aren't bundled: the
 // app downloads them (AsrModels).
-val checkNativeInputs by tasks.registering {
-    val jni = file("src/main/jniLibs/arm64-v8a/libvalet_jni.so")
-    val bundledModels = file("src/main/assets/models")
-    doLast {
-        if (!jni.exists()) throw GradleException("Missing ${jni.path}: run `make build` first")
-        if (bundledModels.exists()) throw GradleException("Remove ${bundledModels.path}: models are downloaded by the app now")
+val checkNativeInputs by
+    tasks.registering {
+        val jni = file("src/main/jniLibs/arm64-v8a/libvalet_jni.so")
+        val bundledModels = file("src/main/assets/models")
+        doLast {
+            if (!jni.exists()) throw GradleException("Missing ${jni.path}: run `make build` first")
+            if (bundledModels.exists())
+                throw GradleException(
+                    "Remove ${bundledModels.path}: models are downloaded by the app now"
+                )
+        }
     }
-}
+
 tasks.named("preBuild") { dependsOn(checkNativeInputs) }
 
 dependencies {

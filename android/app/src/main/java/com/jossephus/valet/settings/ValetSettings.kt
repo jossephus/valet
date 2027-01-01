@@ -25,8 +25,8 @@ data class Settings(
 )
 
 /**
- * The app and IME run in the same process. Both use this main-thread store so
- * reopening the keyboard doesn't have to reread every preference.
+ * The app and IME run in the same process. Both use this main-thread store so reopening the
+ * keyboard doesn't have to reread every preference.
  */
 object ValetSettings {
     private const val PREFS = "keyboard"
@@ -51,16 +51,21 @@ object ValetSettings {
         val defaults = Settings()
         val layout = prefs.getString(KEY_AMHARIC_LAYOUT, null)
         val language = prefs.getString(KEY_LANGUAGE, null)
-        val settings = Settings(
-            language = KeyboardLanguage.entries.firstOrNull { it.name == language } ?: defaults.language,
-            vibrate = prefs.getBoolean(KEY_VIBRATE, defaults.vibrate),
-            sound = prefs.getBoolean(KEY_SOUND, defaults.sound),
-            keyBubble = prefs.getBoolean(KEY_BUBBLE, defaults.keyBubble),
-            amharicLayout = AmharicLayout.entries.firstOrNull { it.name == layout } ?: defaults.amharicLayout,
-            stopOnTap = prefs.getBoolean(KEY_STOP_ON_TAP, defaults.stopOnTap),
-            clipboard = prefs.getBoolean(KEY_CLIPBOARD, defaults.clipboard),
-            suggestions = prefs.getBoolean(KEY_SUGGESTIONS, defaults.suggestions),
-        )
+        val settings =
+            Settings(
+                language =
+                    KeyboardLanguage.entries.firstOrNull { it.name == language }
+                        ?: defaults.language,
+                vibrate = prefs.getBoolean(KEY_VIBRATE, defaults.vibrate),
+                sound = prefs.getBoolean(KEY_SOUND, defaults.sound),
+                keyBubble = prefs.getBoolean(KEY_BUBBLE, defaults.keyBubble),
+                amharicLayout =
+                    AmharicLayout.entries.firstOrNull { it.name == layout }
+                        ?: defaults.amharicLayout,
+                stopOnTap = prefs.getBoolean(KEY_STOP_ON_TAP, defaults.stopOnTap),
+                clipboard = prefs.getBoolean(KEY_CLIPBOARD, defaults.clipboard),
+                suggestions = prefs.getBoolean(KEY_SUGGESTIONS, defaults.suggestions),
+            )
         _state.value = settings
         loaded = true
         return settings
@@ -82,5 +87,6 @@ object ValetSettings {
         _state.value = next
     }
 
-    private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private fun prefs(context: Context) =
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 }

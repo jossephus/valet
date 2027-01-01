@@ -16,9 +16,20 @@ import org.junit.Test
 
 class ModelFilesTest {
     private val content = ByteArray(200_000) { (it * 31 % 251).toByte() }
-    private val gz = ByteArrayOutputStream().also { out -> GZIPOutputStream(out).use { it.write(content) } }.toByteArray()
-    private val sha = MessageDigest.getInstance("SHA-256").digest(content).joinToString("") { "%02x".format(it) }
-    private val spec = ModelFile("test.bin", "https://example.invalid/test.bin.gz", sha, content.size.toLong(), gz.size.toLong())
+    private val gz =
+        ByteArrayOutputStream()
+            .also { out -> GZIPOutputStream(out).use { it.write(content) } }
+            .toByteArray()
+    private val sha =
+        MessageDigest.getInstance("SHA-256").digest(content).joinToString("") { "%02x".format(it) }
+    private val spec =
+        ModelFile(
+            "test.bin",
+            "https://example.invalid/test.bin.gz",
+            sha,
+            content.size.toLong(),
+            gz.size.toLong(),
+        )
     private val dir: File = Files.createTempDirectory("models").toFile()
     private val files = ModelFiles(dir)
 
@@ -39,7 +50,13 @@ class ModelFilesTest {
     fun resumesFromAPartFile() {
         File(dir, "test.bin.gz.part").writeBytes(gz.copyOf(gz.size / 3))
         var firstRequestFrom = -1L
-        files.install(spec, { url, from -> if (firstRequestFrom < 0) firstRequestFrom = from; server(url, from) }) {}
+        files.install(
+            spec,
+            { url, from ->
+                if (firstRequestFrom < 0) firstRequestFrom = from
+                server(url, from)
+            },
+        ) {}
         assertEquals((gz.size / 3).toLong(), firstRequestFrom)
         assertArrayEquals(content, files.target("test.bin").readBytes())
     }
@@ -55,7 +72,10 @@ class ModelFilesTest {
     fun rejectsACorruptDownloadAndDropsIt() {
         val corrupt = gz.copyOf().also { it[it.size / 2] = (it[it.size / 2] + 1).toByte() }
         try {
-            files.install(spec, { _, _ -> Fetched(ByteArrayInputStream(corrupt), resumed = false) }) {}
+            files.install(
+                spec,
+                { _, _ -> Fetched(ByteArrayInputStream(corrupt), resumed = false) },
+            ) {}
             fail("expected a checksum failure")
         } catch (e: IOException) {
             assertTrue(e is ChecksumException)

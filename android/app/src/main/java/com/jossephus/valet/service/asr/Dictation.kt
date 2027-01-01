@@ -13,10 +13,10 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
- * One recording: reads 16 kHz float PCM from the mic and streams it into a
- * tinyasr session, all on [AsrEngine.dispatcher]. Pushes run ~100x faster than
- * realtime, so a blocking read followed by a push keeps up; AudioRecord's
- * multi-second buffer absorbs the occasional slow full-context re-decode.
+ * One recording: reads 16 kHz float PCM from the mic and streams it into a tinyasr session, all on
+ * [AsrEngine.dispatcher]. Pushes run ~100x faster than realtime, so a blocking read followed by a
+ * push keeps up; AudioRecord's multi-second buffer absorbs the occasional slow full-context
+ * re-decode.
  */
 internal class Dictation(
     private val onEvents: (List<AsrEvent>) -> Unit,
@@ -46,7 +46,9 @@ internal class Dictation(
         }
     }
 
-    @SuppressLint("MissingPermission") // Callers check RECORD_AUDIO; a SecurityException is reported.
+    @SuppressLint(
+        "MissingPermission"
+    ) // Callers check RECORD_AUDIO; a SecurityException is reported.
     private suspend fun CoroutineScope.run(models: Long) {
         val session = NativeAsrBridge.nativeSessionNew(models, AsrEngine.language())
         try {
@@ -76,8 +78,9 @@ internal class Dictation(
             if (read == 0) continue
             val events = AsrEvents.parse(NativeAsrBridge.nativeSessionPush(session, buffer, read))
             deliver(events)
-            if (stopOnEndOfUtterance &&
-                events.any { it is AsrEvent.EndOfUtterance && it.sentenceEnded }
+            if (
+                stopOnEndOfUtterance &&
+                    events.any { it is AsrEvent.EndOfUtterance && it.sentenceEnded }
             ) {
                 break
             }
@@ -89,7 +92,14 @@ internal class Dictation(
         val minBytes = AudioRecord.getMinBufferSize(SAMPLE_RATE, CHANNEL, ENCODING)
         // ~4 s of float audio so a slow re-decode never drops samples.
         val bufferBytes = maxOf(minBytes, chunkSamples * 4, SAMPLE_RATE * 4 * 4)
-        val record = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, SAMPLE_RATE, CHANNEL, ENCODING, bufferBytes)
+        val record =
+            AudioRecord(
+                MediaRecorder.AudioSource.VOICE_RECOGNITION,
+                SAMPLE_RATE,
+                CHANNEL,
+                ENCODING,
+                bufferBytes,
+            )
         if (record.state != AudioRecord.STATE_INITIALIZED) {
             record.release()
             throw IllegalStateException("cannot open the microphone")

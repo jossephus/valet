@@ -63,7 +63,10 @@ internal class KeyboardClipboard(
         saveClips()
     }
 
-    /** Reads the system clipboard into the history, unless it's off or the app marked the text sensitive. */
+    /**
+     * Reads the system clipboard into the history, unless it's off or the app marked the text
+     * sensitive.
+     */
     private fun captureClipboard() {
         if (!enabled) return
         val clip = runCatching { clipboardManager?.primaryClip }.getOrNull() ?: return
@@ -72,7 +75,8 @@ internal class KeyboardClipboard(
         if (clip.itemCount == 0) return
         val text = clip.getItemAt(0).coerceToText(context)?.toString()?.trim().orEmpty()
         if (text.isEmpty() || text.length > MAX_CLIP_CHARS) return
-        // Seeing the same clip again on reopen isn't a new copy; keep its time so the chip doesn't come back.
+        // Seeing the same clip again on reopen isn't a new copy; keep its time so the chip doesn't
+        // come back.
         if (clipHistory.clips.firstOrNull()?.text == text) return
         clipHistory.add(text, System.currentTimeMillis())
         saveClips()
@@ -90,10 +94,11 @@ internal class KeyboardClipboard(
         publish(clipHistory.clips, fresh, enabled)
         clipChipExpiry?.cancel()
         if (fresh != null) {
-            clipChipExpiry = scope.launch {
-                delay(ClipboardHistory.FRESH_MS - (now - fresh.at))
-                publishClips()
-            }
+            clipChipExpiry =
+                scope.launch {
+                    delay(ClipboardHistory.FRESH_MS - (now - fresh.at))
+                    publishClips()
+                }
         }
     }
 
