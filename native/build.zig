@@ -167,6 +167,24 @@ fn buildNativeLibrary(
     return lib;
 }
 
+/// The Amharic word list builder runs on the host, not Android, and never needs the NDK. It is
+/// always optimized: a debug build takes minutes over the 222 MB corpus.
+fn addDictionarySteps(b: *std.Build) void {
+    const module = b.createModule(.{
+        .root_source_file = b.path("tools/dictionary.zig"),
+        .target = b.graph.host,
+        .optimize = .fast,
+    });
+    const exe = b.addExecutable(.{ .name = "valet-dictionary", .root_module = module });
+    const run = b.addRunArtifact(exe);
+    run.addPassthruArgs();
+    b.step("dictionary", "Build the Amharic word list: -- <afriberta amharic train.txt> <out.txt.gz>")
+        .dependOn(&run.step);
+
+    const tests = b.addTest(.{ .root_module = module });
+    b.step("test", "Run host-side tool tests").dependOn(&b.addRunArtifact(tests).step);
+}
+
 pub fn build(b: *std.Build) void {
     const optimize = b.standardOptimizeOption(.{});
     const build_targets = resolveBuildTargets(b);
@@ -197,7 +215,9 @@ pub fn build(b: *std.Build) void {
         jni_step.dependOn(native_step);
     }
 
-    const fmt_check = b.addFmt(.{ .paths = &.{ b.path("src"), b.path("build"), b.path("build.zig"), b.path("build.zig.zon") } });
+    addDictionarySteps(b);
+
+    const fmt_check = b.addFmt(.{ .paths = &.{ b.path("src"), b.path("build"), b.path("tools"), b.path("build.zig"), b.path("build.zig.zon") } });
     const fmt_step = b.step("fmt", "Format Zig files");
     fmt_step.dependOn(&fmt_check.step);
 }
