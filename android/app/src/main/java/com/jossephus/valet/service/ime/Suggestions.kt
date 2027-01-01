@@ -24,10 +24,11 @@ internal class Suggestions(private val context: Context, private val editor: Edi
         stop()
         this.mode = mode
         if (mode == SuggestionMode.Off || lexicon != null) return
-        loading = scope.launch {
-            lexicon = Dictionaries.load(context)
-            refresh()
-        }
+        loading =
+            scope.launch {
+                lexicon = Dictionaries.load(context)
+                refresh()
+            }
     }
 
     fun stop() {
@@ -38,17 +39,19 @@ internal class Suggestions(private val context: Context, private val editor: Edi
 
     fun slots(composing: CharSequence, phonetic: Boolean): List<String> {
         val words = lexicon ?: return emptyList()
-        val history = when (mode) {
-            SuggestionMode.Off -> return emptyList()
-            SuggestionMode.DictionaryOnly -> anonymous
-            SuggestionMode.Personalized -> personal
-        }
+        val history =
+            when (mode) {
+                SuggestionMode.Off -> return emptyList()
+                SuggestionMode.DictionaryOnly -> anonymous
+                SuggestionMode.Personalized -> personal
+            }
         val before = editor.textBeforeCursor(2 * MAX_WORD)?.toString().orEmpty()
-        val typed = when {
-            composing.isNotEmpty() -> AmharicPhonetic.transliterate(composing.toString())
-            phonetic -> "" // Don't replace an already committed phonetic word.
-            else -> trailingWord(before.takeLast(MAX_WORD))
-        }
+        val typed =
+            when {
+                composing.isNotEmpty() -> AmharicPhonetic.transliterate(composing.toString())
+                phonetic -> "" // Don't replace an already committed phonetic word.
+                else -> trailingWord(before.takeLast(MAX_WORD))
+            }
         if (typed.isEmpty() && !before.endsWith(' ')) return emptyList()
         val head = before.removeSuffix(typed)
         val previous = if (head.endsWith(' ')) trailingWord(head.trimEnd()) else null
@@ -68,5 +71,4 @@ internal class Suggestions(private val context: Context, private val editor: Edi
         personal.learn(word)
         store.save(personal)
     }
-
 }

@@ -35,85 +35,123 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.jossephus.valet.service.asr.DownloadState
 import com.jossephus.valet.service.asr.VoiceModels
 import com.jossephus.valet.service.words.Dictionaries
-import com.jossephus.valet.ui.screens.PillButton
-import com.jossephus.valet.service.asr.DownloadState
 import com.jossephus.valet.settings.Settings
 import com.jossephus.valet.settings.ValetSettings
 import com.jossephus.valet.ui.keyboard.AmharicLayout
 import com.jossephus.valet.ui.screens.Dictation.DictationViewModel
 import com.jossephus.valet.ui.screens.Label
+import com.jossephus.valet.ui.screens.PillButton
 import com.jossephus.valet.ui.screens.SectionLabel
 import com.jossephus.valet.ui.screens.mb
 import com.jossephus.valet.ui.theme.ValetTheme
 
 /**
- * Keys, Amharic typing, voice and about (Wereket board 17). Changes are saved
- * as they're made; the keyboard reads them the next time it opens.
+ * Keys, Amharic typing, voice and about (Wereket board 17). Changes are saved as they're made; the
+ * keyboard reads them the next time it opens.
  */
 @Composable
 fun SettingsScreen(viewModel: DictationViewModel, onChangeModel: () -> Unit, onBack: () -> Unit) {
     val context = LocalContext.current
     val colors = ValetTheme.colors
-    // The keyboard's menu can switch layouts while this screen is closed, so re-read on open.
-    LaunchedEffect(Unit) { ValetSettings.read(context) }
     val settings by ValetSettings.state.collectAsStateWithLifecycle()
     val model by viewModel.model.collectAsStateWithLifecycle()
     val models by viewModel.models.collectAsStateWithLifecycle()
-    val version = remember { runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() }
+    val version = remember {
+        runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
+            .getOrNull()
+    }
     val update = { change: (Settings) -> Settings -> ValetSettings.update(context, change) }
     val words by Dictionaries.state.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { Dictionaries.refresh(context) }
     BackHandler(onBack = onBack)
 
     Column(
-        Modifier.fillMaxSize().background(colors.surface).safeDrawingPadding()
-            .verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, bottom = 40.dp),
+        Modifier.fillMaxSize()
+            .background(colors.surface)
+            .safeDrawingPadding()
+            .verticalScroll(rememberScrollState())
+            .padding(start = 24.dp, end = 24.dp, bottom = 40.dp)
     ) {
         Label(
             "‹ Back",
             15.sp,
             colors.accent,
             FontWeight.SemiBold,
-            Modifier.padding(top = 20.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = onBack).padding(vertical = 6.dp),
+            Modifier.padding(top = 20.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .clickable(onClick = onBack)
+                .padding(vertical = 6.dp),
         )
         BasicText(
             "Settings",
-            style = TextStyle(color = colors.text, fontSize = 32.sp, lineHeight = 38.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.03).em),
+            style =
+                TextStyle(
+                    color = colors.text,
+                    fontSize = 32.sp,
+                    lineHeight = 38.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = (-0.03).em,
+                ),
             modifier = Modifier.padding(top = 18.dp, bottom = 4.dp),
         )
 
         Section("KEYS") {
-            ToggleRow("Vibrate on keypress", null, settings.vibrate) { on -> update { it.copy(vibrate = on) } }
+            ToggleRow("Vibrate on keypress", null, settings.vibrate) { on ->
+                update { it.copy(vibrate = on) }
+            }
             Divider()
-            ToggleRow("Sound on keypress", null, settings.sound) { on -> update { it.copy(sound = on) } }
+            ToggleRow("Sound on keypress", null, settings.sound) { on ->
+                update { it.copy(sound = on) }
+            }
             Divider()
-            ToggleRow("Show the letter above your finger", null, settings.keyBubble) { on -> update { it.copy(keyBubble = on) } }
+            ToggleRow("Show the letter above your finger", null, settings.keyBubble) { on ->
+                update { it.copy(keyBubble = on) }
+            }
         }
         Section("AMHARIC TYPING") {
-            RadioRow("Type it the way it sounds", "selam → ሰላም", settings.amharicLayout == AmharicLayout.Phonetic) {
+            RadioRow(
+                "Type it the way it sounds",
+                "selam → ሰላም",
+                settings.amharicLayout == AmharicLayout.Phonetic,
+            ) {
                 update { it.copy(amharicLayout = AmharicLayout.Phonetic) }
             }
             Divider()
-            RadioRow("Pick from the letter grid", "ሰ → ሰ ሱ ሲ ሳ ሴ ስ ሶ", settings.amharicLayout == AmharicLayout.Syllables) {
+            RadioRow(
+                "Pick from the letter grid",
+                "ሰ → ሰ ሱ ሲ ሳ ሴ ስ ሶ",
+                settings.amharicLayout == AmharicLayout.Syllables,
+            ) {
                 update { it.copy(amharicLayout = AmharicLayout.Syllables) }
             }
         }
         Section("VOICE") {
             Row(
-                modifier = Modifier.fillMaxWidth().clickable(enabled = VoiceModels.choosable, onClick = onChangeModel).padding(horizontal = 18.dp, vertical = 15.dp),
+                modifier =
+                    Modifier.fillMaxWidth()
+                        .clickable(enabled = VoiceModels.choosable, onClick = onChangeModel)
+                        .padding(horizontal = 18.dp, vertical = 15.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 TwoLines(
                     model.title,
-                    if (models == DownloadState.Installed) "${mb(model.downloadBytes)} · works offline" else "${mb(model.downloadBytes)} · not downloaded yet",
+                    if (models == DownloadState.Installed)
+                        "${mb(model.downloadBytes)} · works offline"
+                    else "${mb(model.downloadBytes)} · not downloaded yet",
                     Modifier.weight(1f),
                 )
-                if (VoiceModels.choosable) Label("Change ›", 13.sp, colors.accent, FontWeight.SemiBold)
+                if (VoiceModels.choosable)
+                    Label("Change ›", 13.sp, colors.accent, FontWeight.SemiBold)
             }
             Divider()
-            ToggleRow("Stop at end of sentence", "After a tap on the logo. Off: listens until you tap ✓", settings.stopOnTap) { on ->
+            ToggleRow(
+                "Stop at end of sentence",
+                "After a tap on the logo. Off: listens until you tap ✓",
+                settings.stopOnTap,
+            ) { on ->
                 update { it.copy(stopOnTap = on) }
             }
         }
@@ -122,12 +160,20 @@ fun SettingsScreen(viewModel: DictationViewModel, onChangeModel: () -> Unit, onB
                 "Suggest words",
                 "Fixes spellings like አመት → ዓመት and learns your words, on this phone only",
                 settings.suggestions,
-            ) { on -> update { it.copy(suggestions = on) } }
+            ) { on ->
+                update { it.copy(suggestions = on) }
+            }
             Divider()
-            Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 15.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 15.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 TwoLines("Amharic word list", wordListLine(words), Modifier.weight(1f))
                 if (words == DownloadState.Missing || words is DownloadState.Failed) {
-                    PillButton(if (words is DownloadState.Failed) "Retry" else "Download", { Dictionaries.download(context) })
+                    PillButton(
+                        if (words is DownloadState.Failed) "Retry" else "Download",
+                        { Dictionaries.download(context) },
+                    )
                 }
             }
         }
@@ -136,11 +182,17 @@ fun SettingsScreen(viewModel: DictationViewModel, onChangeModel: () -> Unit, onB
                 "Keep copied text",
                 "Last 20 items, gone after an hour unless pinned. Passwords are never kept.",
                 settings.clipboard,
-            ) { on -> update { it.copy(clipboard = on) } }
+            ) { on ->
+                update { it.copy(clipboard = on) }
+            }
         }
         Section("ABOUT") {
             Row(Modifier.padding(horizontal = 18.dp, vertical = 15.dp)) {
-                TwoLines("Everything stays on your phone", "Valet only goes online to download the voice model and word list", Modifier)
+                TwoLines(
+                    "Everything stays on your phone",
+                    "Valet only goes online to download the voice model and word list",
+                    Modifier,
+                )
             }
             Divider()
             Row(Modifier.padding(horizontal = 18.dp, vertical = 15.dp)) {
@@ -148,7 +200,9 @@ fun SettingsScreen(viewModel: DictationViewModel, onChangeModel: () -> Unit, onB
                 TwoLines("Word list", "Built from the AfriBERTa corpus (Apache-2.0)", Modifier)
             }
             Divider()
-            Row(Modifier.padding(horizontal = 18.dp, vertical = 15.dp)) { TwoLines("Version", version ?: "unknown", Modifier) }
+            Row(Modifier.padding(horizontal = 18.dp, vertical = 15.dp)) {
+                TwoLines("Version", version ?: "unknown", Modifier)
+            }
         }
     }
 }
@@ -166,7 +220,13 @@ private fun wordListLine(state: DownloadState): String {
 @Composable
 private fun Section(title: String, rows: @Composable () -> Unit) {
     SectionLabel(title, Modifier.padding(start = 4.dp, top = 24.dp, bottom = 10.dp))
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(ValetTheme.colors.background)) { rows() }
+    Column(
+        Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(ValetTheme.colors.background)
+    ) {
+        rows()
+    }
 }
 
 @Composable
@@ -187,14 +247,22 @@ private fun TwoLines(title: String, subtitle: String?, modifier: Modifier) {
 private fun ToggleRow(title: String, subtitle: String?, on: Boolean, onChange: (Boolean) -> Unit) {
     val colors = ValetTheme.colors
     Row(
-        modifier = Modifier.fillMaxWidth().clickable { onChange(!on) }.padding(horizontal = 18.dp, vertical = 15.dp),
+        modifier =
+            Modifier.fillMaxWidth()
+                .clickable { onChange(!on) }
+                .padding(horizontal = 18.dp, vertical = 15.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         TwoLines(title, subtitle, Modifier.weight(1f))
         Box(
             contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart,
-            modifier = Modifier.width(44.dp).height(26.dp).clip(CircleShape).background(if (on) colors.accent else colors.keySpecial).padding(3.dp),
+            modifier =
+                Modifier.width(44.dp)
+                    .height(26.dp)
+                    .clip(CircleShape)
+                    .background(if (on) colors.accent else colors.keySpecial)
+                    .padding(3.dp),
         ) {
             Box(Modifier.size(20.dp).clip(CircleShape).background(Color.White))
         }
@@ -205,15 +273,20 @@ private fun ToggleRow(title: String, subtitle: String?, on: Boolean, onChange: (
 private fun RadioRow(title: String, subtitle: String, on: Boolean, onPick: () -> Unit) {
     val colors = ValetTheme.colors
     Row(
-        modifier = Modifier.fillMaxWidth().background(if (on) colors.accentTint else Color.Transparent)
-            .clickable(onClick = onPick).padding(horizontal = 18.dp, vertical = 15.dp),
+        modifier =
+            Modifier.fillMaxWidth()
+                .background(if (on) colors.accentTint else Color.Transparent)
+                .clickable(onClick = onPick)
+                .padding(horizontal = 18.dp, vertical = 15.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         TwoLines(title, subtitle, Modifier.weight(1f))
         Box(
             contentAlignment = Alignment.Center,
-            modifier = Modifier.size(22.dp).border(2.dp, if (on) colors.accent else colors.keySpecial, CircleShape),
+            modifier =
+                Modifier.size(22.dp)
+                    .border(2.dp, if (on) colors.accent else colors.keySpecial, CircleShape),
         ) {
             if (on) Box(Modifier.size(10.dp).clip(CircleShape).background(colors.accent))
         }

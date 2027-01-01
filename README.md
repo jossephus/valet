@@ -26,6 +26,8 @@ nix develop   # or bring JDK 17+, Android SDK + NDK, Zig 0.17 and cargo yourself
 make build    # native library (tinyasr + JNI bridge)
 make app      # build, install and launch the debug APK
 make test     # unit tests
+make fmt      # format Kotlin, Gradle scripts and Zig
+make lint     # check Kotlin formatting and run Android Lint
 ```
 
 The model is Telegram's Amharic

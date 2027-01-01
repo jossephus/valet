@@ -1,10 +1,9 @@
 package com.jossephus.valet.ui.keyboard
 
 /**
- * Ge'ez syllable arithmetic. Each consonant's seven vowel orders sit in one
- * 8-codepoint block (ä u i a e ə o), and many put their "wa" form in the 8th
- * slot. Five consonants instead have a separate labialized block (ቈ, ጐ…)
- * right after their own.
+ * Ge'ez syllable arithmetic. Each consonant's seven vowel orders sit in one 8-codepoint block (ä u
+ * i a e ə o), and many put their "wa" form in the 8th slot. Five consonants instead have a separate
+ * labialized block (ቈ, ጐ…) right after their own.
  */
 object Ethiopic {
     /** Vowel orders, as offsets from the first-order (ä) syllable. */
@@ -35,18 +34,21 @@ object Ethiopic {
             else -> null
         }
 
-    /** The labialized syllable for [order], or null if [base] has no labialized block or that order. */
+    /**
+     * The labialized syllable for [order], or null if [base] has no labialized block or that order.
+     */
     fun labialized(base: Char, order: Int): Char? =
         if (base in LABIAL && order in LABIAL_ORDERS) base + 8 + order else null
 
     /** Every form of [base] the syllable picker offers: the seven orders, then the w- forms. */
     fun forms(base: Char): List<String> {
         val orders = (FIRST..SEVENTH).map { syllable(base, it) }
-        val extra = when (base) {
-            in WA -> listOf(base + 7)
-            in LABIAL -> LABIAL_ORDERS.map { base + 8 + it }
-            else -> emptyList()
-        }
+        val extra =
+            when (base) {
+                in WA -> listOf(base + 7)
+                in LABIAL -> LABIAL_ORDERS.map { base + 8 + it }
+                else -> emptyList()
+            }
         return (orders + extra).map(Char::toString)
     }
 }

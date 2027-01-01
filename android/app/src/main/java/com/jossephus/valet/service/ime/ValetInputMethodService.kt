@@ -35,7 +35,6 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.jossephus.valet.MainActivity
 import com.jossephus.valet.service.asr.AsrEngine
 import com.jossephus.valet.service.asr.Dictation
-import com.jossephus.valet.settings.Settings
 import com.jossephus.valet.settings.ValetSettings
 import com.jossephus.valet.ui.keyboard.AmharicLayout
 import com.jossephus.valet.ui.keyboard.KeyFeedback
@@ -55,8 +54,8 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 /**
- * InputMethodService isn't a LifecycleOwner, so it provides the owners Compose
- * expects on the window's decor view itself.
+ * InputMethodService isn't a LifecycleOwner, so it provides the owners Compose expects on the
+ * window's decor view itself.
  */
 class ValetInputMethodService :
     InputMethodService(),
@@ -66,8 +65,12 @@ class ValetInputMethodService :
     KeyboardActions {
     private val lifecycleRegistry = LifecycleRegistry(this)
     private val savedStateController = SavedStateRegistryController.create(this)
-    override val lifecycle: Lifecycle get() = lifecycleRegistry
-    override val savedStateRegistry: SavedStateRegistry get() = savedStateController.savedStateRegistry
+    override val lifecycle: Lifecycle
+        get() = lifecycleRegistry
+
+    override val savedStateRegistry: SavedStateRegistry
+        get() = savedStateController.savedStateRegistry
+
     override val viewModelStore = ViewModelStore()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -87,8 +90,8 @@ class ValetInputMethodService :
 
     /** Phonetic Amharic: the Latin keystrokes of the word being composed. */
     private val phonetic = StringBuilder()
-    private val prefs by lazy { getSharedPreferences(PREFS, MODE_PRIVATE) }
-    private var settings = Settings()
+    private val settings
+        get() = ValetSettings.state.value
 
     private val suggestions by lazy { Suggestions(applicationContext, editor) }
     private val clipboard by lazy {
@@ -101,20 +104,17 @@ class ValetInputMethodService :
         super.onCreate()
         savedStateController.performRestore(null)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
-        settings = ValetSettings.read(this)
-        uiState = uiState.copy(
-            language = enumPref(PREF_LANGUAGE, KeyboardLanguage.English),
-            amharicLayout = settings.amharicLayout,
-        )
+        ValetSettings.read(this)
         clipboard.start()
         scope.launch {
             AsrEngine.state.collectLatest { state ->
-                engineStatus = when (state) {
-                    AsrEngine.State.Loading -> "Loading Amharic model…"
-                    AsrEngine.State.NeedsModel -> "Voice needs a one-time download"
-                    is AsrEngine.State.Failed -> "Model error: ${state.message}"
-                    else -> null
-                }
+                engineStatus =
+                    when (state) {
+                        AsrEngine.State.Loading -> "Loading Amharic model…"
+                        AsrEngine.State.NeedsModel -> "Voice needs a one-time download"
+                        is AsrEngine.State.Failed -> "Model error: ${state.message}"
+                        else -> null
+                    }
                 if (dictation == null) uiState = uiState.copy(status = engineStatus)
             }
         }
@@ -131,7 +131,11 @@ class ValetInputMethodService :
             // navigationBars insets read 0 inside an IME either way, so pad by
             // however much of the bar the keyboard view actually overlaps.
             ViewCompat.setOnApplyWindowInsetsListener(decor) { view, insets ->
-                val bars = insets.getInsets(WindowInsetsCompat.Type.navigationBars() or WindowInsetsCompat.Type.tappableElement())
+                val bars =
+                    insets.getInsets(
+                        WindowInsetsCompat.Type.navigationBars() or
+                            WindowInsetsCompat.Type.tappableElement()
+                    )
                 navBarPx = bars.bottom
                 inputView?.let(::updateBottomInset)
                 ViewCompat.onApplyWindowInsets(view, insets)
@@ -139,9 +143,12 @@ class ValetInputMethodService :
         }
         return ComposeView(this).apply {
             inputView = this
-            // The view's bottom edge is where its parent puts it, so it doesn't move with our own padding.
+            // The view's bottom edge is where its parent puts it, so it doesn't move with our own
+            // padding.
             addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ -> updateBottomInset(view) }
-            setContent { ValetTheme { KeyboardView(uiState, bottomInsetPx, this@ValetInputMethodService) } }
+            setContent {
+                ValetTheme { KeyboardView(uiState, bottomInsetPx, this@ValetInputMethodService) }
+            }
         }
     }
 
@@ -163,7 +170,13 @@ class ValetInputMethodService :
             getSystemService(WindowManager::class.java).maximumWindowMetrics.bounds.height()
         } else {
             @Suppress("DEPRECATION")
-            DisplayMetrics().also { (getSystemService(Context.WINDOW_SERVICE) as WindowManager).defaultDisplay.getRealMetrics(it) }.heightPixels
+            DisplayMetrics()
+                .also {
+                    (getSystemService(Context.WINDOW_SERVICE) as WindowManager)
+                        .defaultDisplay
+                        .getRealMetrics(it)
+                }
+                .heightPixels
         }
 
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
@@ -171,14 +184,20 @@ class ValetInputMethodService :
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
         phonetic.clear()
         // Settings may have changed in the app since the keyboard was last open.
-        settings = ValetSettings.read(this)
-        uiState = uiState.copy(
-            enterLabel = info.enterLabel(),
-            shift = ShiftState.Off,
-            pendingSyllable = null,
-            amharicLayout = settings.amharicLayout,
-            feedback = KeyFeedback(vibrate = settings.vibrate, sound = settings.sound, bubble = settings.keyBubble),
-        )
+        uiState =
+            uiState.copy(
+                language = settings.language,
+                enterLabel = info.enterLabel(),
+                shift = ShiftState.Off,
+                pendingSyllable = null,
+                amharicLayout = settings.amharicLayout,
+                feedback =
+                    KeyFeedback(
+                        vibrate = settings.vibrate,
+                        sound = settings.sound,
+                        bubble = settings.keyBubble,
+                    ),
+            )
         clipboard.refresh(settings.clipboard)
         val mode = SuggestionMode.forField(info.inputType, info.imeOptions, settings.suggestions)
         suggestions.start(mode, scope, ::refreshSuggestions)
@@ -223,14 +242,23 @@ class ValetInputMethodService :
             return
         }
         if (AsrEngine.state.value == AsrEngine.State.NeedsModel) {
-            // Typing works without it; only dictation waits for the download, which lives in the app.
-            startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            // Typing works without it; only dictation waits for the download, which lives in the
+            // app.
+            startActivity(
+                Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
             uiState = uiState.copy(status = "Download the voice model in Valet, then tap again")
             return
         }
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+        if (
+            ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) !=
+                PackageManager.PERMISSION_GRANTED
+        ) {
             // An IME has no Activity to request permissions from.
-            startActivity(Intent(this, MicPermissionActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            startActivity(
+                Intent(this, MicPermissionActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
             uiState = uiState.copy(status = "Allow microphone access, then tap Valet again")
             return
         }
@@ -261,9 +289,17 @@ class ValetInputMethodService :
         candidatesStart: Int,
         candidatesEnd: Int,
     ) {
-        super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+        super.onUpdateSelection(
+            oldSelStart,
+            oldSelEnd,
+            newSelStart,
+            newSelEnd,
+            candidatesStart,
+            candidatesEnd,
+        )
         val composingAmharic = phonetic.isNotEmpty() || uiState.pendingSyllable != null
-        if (composingAmharic && (newSelStart != candidatesEnd || newSelEnd != candidatesEnd)) finishAmharicComposing()
+        if (composingAmharic && (newSelStart != candidatesEnd || newSelEnd != candidatesEnd))
+            finishAmharicComposing()
         // The user moved the cursor (or the app changed the text): the bar may be stale.
         if (phonetic.isEmpty()) refreshSuggestions()
     }
@@ -294,11 +330,13 @@ class ValetInputMethodService :
 
     override fun onShift() {
         val now = SystemClock.uptimeMillis()
-        val next = when (uiState.shift) {
-            ShiftState.Off -> ShiftState.Once
-            ShiftState.Once -> if (now - lastShiftTapAt < DOUBLE_TAP_MS) ShiftState.Locked else ShiftState.Off
-            ShiftState.Locked -> ShiftState.Off
-        }
+        val next =
+            when (uiState.shift) {
+                ShiftState.Off -> ShiftState.Once
+                ShiftState.Once ->
+                    if (now - lastShiftTapAt < DOUBLE_TAP_MS) ShiftState.Locked else ShiftState.Off
+                ShiftState.Locked -> ShiftState.Off
+            }
         lastShiftTapAt = now
         uiState = uiState.copy(shift = next)
     }
@@ -307,7 +345,11 @@ class ValetInputMethodService :
         startActivity(
             Intent(this, MainActivity::class.java)
                 .putExtra(MainActivity.EXTRA_SCREEN, MainActivity.SCREEN_SETTINGS)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+                .addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP
+                )
         )
     }
 
@@ -326,7 +368,7 @@ class ValetInputMethodService :
     override fun onToggleLanguage() {
         finishAmharicComposing()
         val next = if (uiState.amharic) KeyboardLanguage.English else KeyboardLanguage.Amharic
-        prefs.edit().putString(PREF_LANGUAGE, next.name).apply()
+        ValetSettings.update(this) { it.copy(language = next) }
         uiState = uiState.copy(language = next, shift = ShiftState.Off)
         updateAutoCaps()
         refreshSuggestions()
@@ -334,15 +376,21 @@ class ValetInputMethodService :
 
     override fun onToggleAmharicLayout() {
         finishAmharicComposing()
-        val next = when (uiState.amharicLayout) {
-            AmharicLayout.Phonetic -> AmharicLayout.Syllables
-            AmharicLayout.Syllables -> AmharicLayout.Phonetic
-        }
-        ValetSettings.update(this) { it.copy(amharicLayout = next) }
-        settings = settings.copy(amharicLayout = next)
+        val next =
+            when (uiState.amharicLayout) {
+                AmharicLayout.Phonetic -> AmharicLayout.Syllables
+                AmharicLayout.Syllables -> AmharicLayout.Phonetic
+            }
         // Picking a layout means wanting to type Amharic now.
-        prefs.edit().putString(PREF_LANGUAGE, KeyboardLanguage.Amharic.name).apply()
-        uiState = uiState.copy(amharicLayout = next, language = KeyboardLanguage.Amharic, shift = ShiftState.Off)
+        ValetSettings.update(this) {
+            it.copy(amharicLayout = next, language = KeyboardLanguage.Amharic)
+        }
+        uiState =
+            uiState.copy(
+                amharicLayout = next,
+                language = KeyboardLanguage.Amharic,
+                shift = ShiftState.Off,
+            )
         refreshSuggestions()
     }
 
@@ -393,7 +441,8 @@ class ValetInputMethodService :
             return
         }
         val selected = ic.getSelectedText(0)
-        if (!selected.isNullOrEmpty()) ic.commitText("", 1) else sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
+        if (!selected.isNullOrEmpty()) ic.commitText("", 1)
+        else sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
         updateAutoCaps()
         refreshSuggestions()
     }
@@ -403,17 +452,20 @@ class ValetInputMethodService :
         finishAmharicComposing()
         val info = currentInputEditorInfo
         val action = info?.editorAction()
-        if (action != null) currentInputConnection?.performEditorAction(action) else sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
+        if (action != null) currentInputConnection?.performEditorAction(action)
+        else sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
         updateAutoCaps()
     }
 
     override fun onSwitchKeyboard() {
-        val switched = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            switchToNextInputMethod(false)
-        } else {
-            @Suppress("DEPRECATION")
-            inputMethodManager().switchToNextInputMethod(window.window?.attributes?.token, false)
-        }
+        val switched =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                switchToNextInputMethod(false)
+            } else {
+                @Suppress("DEPRECATION")
+                inputMethodManager()
+                    .switchToNextInputMethod(window.window?.attributes?.token, false)
+            }
         if (!switched) onPickKeyboard()
     }
 
@@ -428,16 +480,19 @@ class ValetInputMethodService :
         discarding = false
         composer.begin()
         uiState = uiState.copy(recording = Recording.Listening, suggestions = emptyList())
-        dictation = Dictation(
-            onEvents = { events -> if (!discarding) composer.apply(events) },
-            onFinished = { error ->
-                if (!discarding) composer.end()
-                discarding = false
-                dictation = null
-                uiState = uiState.copy(recording = Recording.Idle, status = error ?: engineStatus)
-                refreshSuggestions()
-            },
-        ).also { it.start(applicationContext, scope) }
+        dictation =
+            Dictation(
+                    onEvents = { events -> if (!discarding) composer.apply(events) },
+                    onFinished = { error ->
+                        if (!discarding) composer.end()
+                        discarding = false
+                        dictation = null
+                        uiState =
+                            uiState.copy(recording = Recording.Idle, status = error ?: engineStatus)
+                        refreshSuggestions()
+                    },
+                )
+                .also { it.start(applicationContext, scope) }
     }
 
     /** Shift on at the start of a sentence, when the field asks for it. Caps lock is left alone. */
@@ -449,16 +504,20 @@ class ValetInputMethodService :
             return
         }
         val info = currentInputEditorInfo ?: return
-        val caps = info.inputType != 0 && (currentInputConnection?.getCursorCapsMode(info.inputType) ?: 0) != 0
+        val caps =
+            info.inputType != 0 &&
+                (currentInputConnection?.getCursorCapsMode(info.inputType) ?: 0) != 0
         uiState = uiState.copy(shift = if (caps) ShiftState.Once else ShiftState.Off)
     }
 
-    private fun phoneticActive() = uiState.amharic && uiState.amharicLayout == AmharicLayout.Phonetic
+    private fun phoneticActive() =
+        uiState.amharic && uiState.amharicLayout == AmharicLayout.Phonetic
 
     private fun refreshSuggestions() {
-        val slots = if (uiState.amharic && dictation == null) {
-            suggestions.slots(phonetic, phoneticActive())
-        } else emptyList()
+        val slots =
+            if (uiState.amharic && dictation == null) {
+                suggestions.slots(phonetic, phoneticActive())
+            } else emptyList()
         if (slots != uiState.suggestions) uiState = uiState.copy(suggestions = slots)
     }
 
@@ -470,14 +529,10 @@ class ValetInputMethodService :
         uiState = uiState.copy(pendingSyllable = null)
     }
 
-    private inline fun <reified T : Enum<T>> enumPref(key: String, default: T): T =
-        prefs.getString(key, null)?.let { name -> enumValues<T>().firstOrNull { it.name == name } } ?: default
-
-    private fun inputMethodManager() = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+    private fun inputMethodManager() =
+        getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
 
     private companion object {
         const val DOUBLE_TAP_MS = 400L
-        const val PREFS = ValetSettings.PREFS
-        const val PREF_LANGUAGE = "language"
     }
 }

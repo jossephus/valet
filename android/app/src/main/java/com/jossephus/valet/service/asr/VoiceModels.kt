@@ -1,13 +1,12 @@
 package com.jossephus.valet.service.asr
 
 /**
- * The voice models Valet can download. A static list, not a server-side
- * catalog: each entry pins exact files and checksums, so adding a model is a
- * code change reviewed like any other.
+ * The voice models Valet can download. A static list, not a server-side catalog: each entry pins
+ * exact files and checksums, so adding a model is a code change reviewed like any other.
  *
- * Each runtime is a subclass, because each engine needs different files in
- * different roles; [AsrEngine] switches on it, so a new runtime can't be added
- * without teaching the engine to load it.
+ * Each runtime is a subclass, because each engine needs different files in different roles;
+ * [AsrEngine] switches on it, so a new runtime can't be added without teaching the engine to load
+ * it.
  */
 sealed interface VoiceModel {
     /** Stable id, stored in preferences; never rename one that has shipped. */
@@ -16,7 +15,8 @@ sealed interface VoiceModel {
     /** Shown in lists: "Amharic", with [engine] ("TinyASR") under it. */
     val languageName: String
     val engine: String
-    val title: String get() = "$languageName · $engine"
+    val title: String
+        get() = "$languageName · $engine"
 
     /** Language code passed to the recognizer. */
     val language: String
@@ -24,15 +24,22 @@ sealed interface VoiceModel {
     val files: List<ModelFile>
 
     /** Compressed size of everything, for "Download (39 MB)". */
-    val downloadBytes: Long get() = files.sumOf { it.gzBytes }
+    val downloadBytes: Long
+        get() = files.sumOf { it.gzBytes }
 }
 
 /**
- * One downloadable file, served gzipped from [url]. Files live side by side in
- * one directory, so [name] must mean the same bytes in every model that uses
- * it; that lets models share files (tinyasr languages all use the same VAD).
+ * One downloadable file, served gzipped from [url]. Files live side by side in one directory, so
+ * [name] must mean the same bytes in every model that uses it; that lets models share files
+ * (tinyasr languages all use the same VAD).
  */
-data class ModelFile(val name: String, val url: String, val sha256: String, val bytes: Long, val gzBytes: Long)
+data class ModelFile(
+    val name: String,
+    val url: String,
+    val sha256: String,
+    val bytes: Long,
+    val gzBytes: Long,
+)
 
 /** A model run by tinyasr: a language model plus the shared VAD and punctuation models. */
 data class TinyAsrModel(
@@ -51,20 +58,39 @@ data class TinyAsrModel(
 object VoiceModels {
     /** TelegramMessenger/TinyASR commit the checksums below were taken from. */
     private const val TINYASR_REVISION = "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239"
-    private const val TINYASR_URL = "https://huggingface.co/TelegramMessenger/TinyASR/resolve/$TINYASR_REVISION/models"
+    private const val TINYASR_URL =
+        "https://huggingface.co/TelegramMessenger/TinyASR/resolve/$TINYASR_REVISION/models"
 
     private fun tinyasrFile(name: String, sha256: String, bytes: Long, gzBytes: Long) =
         ModelFile(name, "$TINYASR_URL/$name.gz", sha256, bytes, gzBytes)
 
-    private val TINYASR_VAD = tinyasrFile("silero_vad.onnx", "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31", 2_204_103, 1_936_861)
-    private val TINYASR_PARA = tinyasrFile("tinypar.tpar", "0a1d94dd4580a67ba3a38946ff66681e2640bf02e411604410a12b6103896ac9", 809_036, 714_826)
+    private val TINYASR_VAD =
+        tinyasrFile(
+            "silero_vad.onnx",
+            "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31",
+            2_204_103,
+            1_936_861,
+        )
+    private val TINYASR_PARA =
+        tinyasrFile(
+            "tinypar.tpar",
+            "0a1d94dd4580a67ba3a38946ff66681e2640bf02e411604410a12b6103896ac9",
+            809_036,
+            714_826,
+        )
 
     val TINYASR_AMHARIC =
         TinyAsrModel(
             id = "tinyasr-am",
             languageName = "Amharic",
             language = "am",
-            asr = tinyasrFile("am.tzf", "a055c0c0e7b50a5ee20f1a7185f8da096138e3f6f863abac93cb2eae8f4b59e6", 41_182_851, 36_730_123),
+            asr =
+                tinyasrFile(
+                    "am.tzf",
+                    "a055c0c0e7b50a5ee20f1a7185f8da096138e3f6f863abac93cb2eae8f4b59e6",
+                    41_182_851,
+                    36_730_123,
+                ),
             vad = TINYASR_VAD,
             para = TINYASR_PARA,
         )
@@ -73,7 +99,8 @@ object VoiceModels {
     val DEFAULT: VoiceModel = TINYASR_AMHARIC
 
     /** "Change" and the radio buttons only show once there's more than one to pick from. */
-    val choosable: Boolean get() = ALL.size > 1
+    val choosable: Boolean
+        get() = ALL.size > 1
 
     fun byId(id: String?): VoiceModel? = ALL.firstOrNull { it.id == id }
 }

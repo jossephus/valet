@@ -1,14 +1,14 @@
 package com.jossephus.valet.service.words
 
 /**
- * How often this user has typed each word, kept on the phone only. Lets
- * [Lexicon] rank their words higher and suggest ones the list lacks.
- * Capped at [MAX] words; the least used go first.
+ * How often this user has typed each word, kept on the phone only. Lets [Lexicon] rank their words
+ * higher and suggest ones the list lacks. Capped at [MAX] words; the least used go first.
  */
 class UserWords(counts: Map<String, Int> = emptyMap()) {
     private val counts = HashMap(counts)
 
-    val all: Map<String, Int> get() = counts
+    val all: Map<String, Int>
+        get() = counts
 
     fun count(word: String): Int = counts[word] ?: 0
 

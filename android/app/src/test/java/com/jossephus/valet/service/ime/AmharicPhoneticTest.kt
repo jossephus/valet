@@ -26,7 +26,10 @@ class AmharicPhoneticTest {
 
     @Test
     fun allVowelOrders() {
-        assertEquals("ለሉሊላሌልሎ", listOf("le", "lu", "li", "la", "lE", "l", "lo").joinToString("") { t(it) })
+        assertEquals(
+            "ለሉሊላሌልሎ",
+            listOf("le", "lu", "li", "la", "lE", "l", "lo").joinToString("") { t(it) },
+        )
         assertEquals("ሌሌ", t("lie") + t("lee"))
         assertEquals("አኡኢኤእኦ", t("a") + t("u") + t("i") + t("E") + t("e") + t("o"))
     }
@@ -63,7 +66,10 @@ class AmharicPhoneticTest {
     @Test
     fun pickerForms() {
         assertEquals(listOf("ለ", "ሉ", "ሊ", "ላ", "ሌ", "ል", "ሎ", "ሏ"), Ethiopic.forms('ለ'))
-        assertEquals(listOf("ገ", "ጉ", "ጊ", "ጋ", "ጌ", "ግ", "ጎ", "ጐ", "ጒ", "ጓ", "ጔ", "ጕ"), Ethiopic.forms('ገ'))
+        assertEquals(
+            listOf("ገ", "ጉ", "ጊ", "ጋ", "ጌ", "ግ", "ጎ", "ጐ", "ጒ", "ጓ", "ጔ", "ጕ"),
+            Ethiopic.forms('ገ'),
+        )
         assertEquals(7, Ethiopic.forms('ሀ').size)
     }
 }

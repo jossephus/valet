@@ -4,12 +4,12 @@ package com.jossephus.valet.service.ime
 data class Clip(val text: String, val at: Long, val pinned: Boolean = false)
 
 /**
- * The keyboard's clipboard history (Wereket board 21–22): newest first, at most
- * [MAX] items, unpinned ones gone after [TTL_MS]. Pure, so the rules are
- * testable; the service persists [clips] and feeds it the system clipboard.
+ * The keyboard's clipboard history (Wereket board 21–22): newest first, at most [MAX] items,
+ * unpinned ones gone after [TTL_MS]. Pure, so the rules are testable; the service persists [clips]
+ * and feeds it the system clipboard.
  *
- * The hour limit is a privacy choice, like Gboard's: copied text is often a
- * code or an address that shouldn't sit on the phone forever.
+ * The hour limit is a privacy choice, like Gboard's: copied text is often a code or an address that
+ * shouldn't sit on the phone forever.
  */
 class ClipboardHistory(clips: List<Clip> = emptyList()) {
     var clips: List<Clip> = clips
@@ -49,8 +49,8 @@ class ClipboardHistory(clips: List<Clip> = emptyList()) {
     }
 
     /**
-     * The clip to offer as "Paste …" in the keyboard bar: the newest one, if it
-     * was copied in the last [FRESH_MS] and hasn't been pasted or dismissed.
+     * The clip to offer as "Paste …" in the keyboard bar: the newest one, if it was copied in the
+     * last [FRESH_MS] and hasn't been pasted or dismissed.
      */
     fun fresh(now: Long, usedAt: Long): Clip? =
         clips.firstOrNull()?.takeIf { now - it.at < FRESH_MS && it.at > usedAt }

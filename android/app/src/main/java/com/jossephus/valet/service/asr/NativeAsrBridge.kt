@@ -5,9 +5,9 @@ import java.io.IOException
 /**
  * JNI surface of `libvalet_jni.so` (native/src/bridge/valet_asr.zig).
  *
- * Handles are native pointers. tinyasr objects are not thread-safe, so every
- * call for a given handle must come from the same thread ([AsrEngine] owns it).
- * Event JSON comes back as UTF-8 bytes; use [AsrEvents.parse] on them.
+ * Handles are native pointers. tinyasr objects are not thread-safe, so every call for a given
+ * handle must come from the same thread ([AsrEngine] owns it). Event JSON comes back as UTF-8
+ * bytes; use [AsrEvents.parse] on them.
  */
 internal object NativeAsrBridge {
     init {
@@ -26,8 +26,7 @@ internal object NativeAsrBridge {
 
     external fun nativeChunkMs(models: Long): Int
 
-    @Throws(IOException::class)
-    external fun nativeSessionNew(models: Long, lang: String): Long
+    @Throws(IOException::class) external fun nativeSessionNew(models: Long, lang: String): Long
 
     external fun nativeSessionPush(session: Long, pcm: FloatArray, count: Int): ByteArray?
 

@@ -16,7 +16,8 @@ fun ValetTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable 
     val colors = if (darkTheme) DarkValetColors else LightValetColors
     CompositionLocalProvider(
         LocalValetColors provides colors,
-        LocalTextSelectionColors provides TextSelectionColors(colors.accent, colors.accent.copy(alpha = 0.3f)),
+        LocalTextSelectionColors provides
+            TextSelectionColors(colors.accent, colors.accent.copy(alpha = 0.3f)),
         content = content,
     )
 }

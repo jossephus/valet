@@ -8,7 +8,8 @@ import org.junit.Test
 /** Minimal editor model: committed text plus a composing region at the cursor. */
 internal class FakeEditor(var text: String = "") : TextSink {
     var region = ""
-    val visible get() = text + region
+    val visible
+        get() = text + region
 
     override fun textBeforeCursor(length: Int) = text.takeLast(length)
 
@@ -42,7 +43,9 @@ class DictationComposerTest {
         assertEquals("ሰላም", editor.text)
         assertEquals(" እንዴት", editor.region)
 
-        composer.apply(listOf(AsrEvent.Commit(words("እንዴት", "ነህ")), AsrEvent.Partial(words("ዛሬ"), emptyList())))
+        composer.apply(
+            listOf(AsrEvent.Commit(words("እንዴት", "ነህ")), AsrEvent.Partial(words("ዛሬ"), emptyList()))
+        )
         assertEquals("ሰላም እንዴት ነህ", editor.text)
         assertEquals(" ዛሬ", editor.region)
 
@@ -56,7 +59,11 @@ class DictationComposerTest {
         val editor = FakeEditor()
         val composer = DictationComposer(editor).apply { begin() }
         composer.apply(listOf(AsrEvent.Commit(words("ሀ", "ለ"))))
-        composer.apply(listOf(AsrEvent.Replace(listOf(AsrWord("ሀ."), AsrWord("\n", join = true), AsrWord("ለ")))))
+        composer.apply(
+            listOf(
+                AsrEvent.Replace(listOf(AsrWord("ሀ."), AsrWord("\n", join = true), AsrWord("ለ")))
+            )
+        )
         assertEquals("ሀ.\nለ", editor.text)
     }
 

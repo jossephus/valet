@@ -1,14 +1,14 @@
 package com.jossephus.valet.service.words
 
 /**
- * Amharic word suggestions from the downloaded word list (tools/dictionary/build.py)
- * plus the words this user has typed. Pure, so ranking is testable.
+ * Amharic word suggestions from the downloaded word list (tools/dictionary/build.py) plus the words
+ * this user has typed. Pure, so ranking is testable.
  *
- * Words are found by their [Spelling.key], so typing አመት finds ዓመት: phonetic
- * typing can't tell which of the letters that sound alike a word uses, and the
- * list knows which one people write.
+ * Words are found by their [Spelling.key], so typing አመት finds ዓመት: phonetic typing can't tell
+ * which of the letters that sound alike a word uses, and the list knows which one people write.
  */
-class Lexicon private constructor(
+class Lexicon
+private constructor(
     private val words: Array<String>,
     private val counts: IntArray,
     /** Indices of [words], sorted by key, so a prefix is one contiguous range. */
@@ -16,15 +16,17 @@ class Lexicon private constructor(
     private val keys: Array<String>,
     private val next: Map<Int, IntArray>,
 ) {
-    private val indexOf: Map<String, Int> by lazy { words.withIndex().associate { (i, w) -> w to i } }
+    private val indexOf: Map<String, Int> by lazy {
+        words.withIndex().associate { (i, w) -> w to i }
+    }
 
-    val size: Int get() = words.size
+    val size: Int
+        get() = words.size
 
     /**
-     * Up to [limit] words for the word being typed, best first. A word whose
-     * key equals what was typed ranks first (that's the spelling fix), then
-     * completions by how common they are, boosted when they often follow
-     * [previous] and when this user has typed them before.
+     * Up to [limit] words for the word being typed, best first. A word whose key equals what was
+     * typed ranks first (that's the spelling fix), then completions by how common they are, boosted
+     * when they often follow [previous] and when this user has typed them before.
      */
     fun suggest(typed: String, previous: String?, user: UserWords, limit: Int = 3): List<String> {
         if (typed.isEmpty()) return following(previous, user, limit)
@@ -69,15 +71,21 @@ class Lexicon private constructor(
     private fun keyOf(word: Int) = keyByWord[word]
 
     /**
-     * Word indices to score for [key]. One or two letters match thousands of
-     * words, so their most common [SHORT_PREFIX_TOP] are worked out once and
-     * kept; longer prefixes match few enough to scan.
+     * Word indices to score for [key]. One or two letters match thousands of words, so their most
+     * common [SHORT_PREFIX_TOP] are worked out once and kept; longer prefixes match few enough to
+     * scan.
      */
     private fun candidates(key: String): List<Int> {
         if (key.length > SHORT_PREFIX) return prefixRange(key).map { byKey[it] }
-        return shortPrefixTop.getOrPut(key) {
-            prefixRange(key).map { byKey[it] }.sortedByDescending { counts[it] }.take(SHORT_PREFIX_TOP).toIntArray()
-        }.toList()
+        return shortPrefixTop
+            .getOrPut(key) {
+                prefixRange(key)
+                    .map { byKey[it] }
+                    .sortedByDescending { counts[it] }
+                    .take(SHORT_PREFIX_TOP)
+                    .toIntArray()
+            }
+            .toList()
     }
 
     private val shortPrefixTop = HashMap<String, IntArray>()
@@ -125,7 +133,8 @@ class Lexicon private constructor(
                         words += parts[1]
                         counts += parts[2].toInt()
                     }
-                    "n" -> next[parts[1].toInt()] = parts[2].split(',').map { it.toInt() }.toIntArray()
+                    "n" ->
+                        next[parts[1].toInt()] = parts[2].split(',').map { it.toInt() }.toIntArray()
                 }
             }
             val keyOf = Array(words.size) { Spelling.key(words[it]) }
@@ -142,10 +151,9 @@ class Lexicon private constructor(
 }
 
 /**
- * The bar's three slots (Wereket board 23), always three so the best word
- * stays in the middle: on the left what was typed, as typed, when that isn't
- * the best; the next best fill the rest; "" is an empty slot. Empty list
- * when there's nothing to suggest.
+ * The bar's three slots (Wereket board 23), always three so the best word stays in the middle: on
+ * the left what was typed, as typed, when that isn't the best; the next best fill the rest; "" is
+ * an empty slot. Empty list when there's nothing to suggest.
  */
 fun barSlots(typed: String, ranked: List<String>): List<String> {
     val best = ranked.firstOrNull() ?: return emptyList()

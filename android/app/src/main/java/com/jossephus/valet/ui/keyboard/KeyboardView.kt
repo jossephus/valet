@@ -13,13 +13,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.jossephus.valet.service.ime.Clip
 import com.jossephus.valet.ui.theme.ValetTheme
 
-enum class Recording { Idle, Listening, Finishing }
+enum class Recording {
+    Idle,
+    Listening,
+    Finishing,
+}
 
 /** What the keyboard shows; owned by the IME service. */
 data class KeyboardUiState(
@@ -41,9 +44,11 @@ data class KeyboardUiState(
     /** Word suggestions, as the bar's slots (best in the middle); empty hides the bar. */
     val suggestions: List<String> = emptyList(),
 ) {
-    val amharic: Boolean get() = language == KeyboardLanguage.Amharic
+    val amharic: Boolean
+        get() = language == KeyboardLanguage.Amharic
 
-    val syllablePicker: Boolean get() = amharic && amharicLayout == AmharicLayout.Syllables
+    val syllablePicker: Boolean
+        get() = amharic && amharicLayout == AmharicLayout.Syllables
 }
 
 interface KeyboardActions {
@@ -97,9 +102,9 @@ interface KeyboardActions {
 }
 
 /**
- * QWERTY keyboard with a top bar: status on the left, "Valet menu" and the
- * Valet logo on the right. Tap the logo to dictate Amharic (stops at the end of
- * the sentence), or hold it to talk and let go to stop.
+ * QWERTY keyboard with a top bar: status on the left, "Valet menu" and the Valet logo on the right.
+ * Tap the logo to dictate Amharic (stops at the end of the sentence), or hold it to talk and let go
+ * to stop.
  */
 @Composable
 fun KeyboardView(state: KeyboardUiState, bottomInsetPx: Int, actions: KeyboardActions) {
@@ -108,32 +113,74 @@ fun KeyboardView(state: KeyboardUiState, bottomInsetPx: Int, actions: KeyboardAc
     var page by remember(state.clipboardEnabled) { mutableStateOf(KeyboardPage.Letters) }
     CompositionLocalProvider(LocalKeyFeedback provides state.feedback) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(colors.background)
-                .padding(bottom = bottomInset)
-                .padding(start = 4.dp, end = 4.dp, bottom = 6.dp),
+            modifier =
+                Modifier.fillMaxWidth()
+                    .background(colors.background)
+                    .padding(bottom = bottomInset)
+                    .padding(start = 4.dp, end = 4.dp, bottom = 6.dp)
         ) {
             TopBar(
                 state = state,
                 menuOpen = page == KeyboardPage.Menu,
-                onMenu = { page = if (page == KeyboardPage.Menu) KeyboardPage.Letters else KeyboardPage.Menu },
+                onMenu = {
+                    page =
+                        if (page == KeyboardPage.Menu) KeyboardPage.Letters else KeyboardPage.Menu
+                },
                 clipboardOpen = page == KeyboardPage.Clipboard,
-                onClipboard = { page = if (page == KeyboardPage.Clipboard) KeyboardPage.Letters else KeyboardPage.Clipboard },
+                onClipboard = {
+                    page =
+                        if (page == KeyboardPage.Clipboard) KeyboardPage.Letters
+                        else KeyboardPage.Clipboard
+                },
                 actions = actions,
             )
             // Every page of a layout keeps the same height so the app's layout doesn't jump.
-            val height = if (state.syllablePicker) PickerRowHeight * 5 + PickerRowGap * 4 else RowHeight * 4 + RowGap * 3
+            val height =
+                if (state.syllablePicker) PickerRowHeight * 5 + PickerRowGap * 4
+                else RowHeight * 4 + RowGap * 3
             Box(Modifier.fillMaxWidth().height(height)) {
                 when (page) {
                     KeyboardPage.Letters ->
-                        if (state.syllablePicker) SyllableGrid(state.pendingSyllable, state.enterLabel, actions, onPage = { page = it })
-                        else KeyGrid(page, state.amharic, state.shift, state.enterLabel, actions, onPage = { page = it })
-                    KeyboardPage.Symbols, KeyboardPage.MoreSymbols ->
-                        KeyGrid(page, state.amharic, state.shift, state.enterLabel, actions, onPage = { page = it })
-                    KeyboardPage.Emoji -> EmojiPanel(actions, onBack = { page = KeyboardPage.Letters })
-                    KeyboardPage.Menu -> MenuPanel(state.amharicLayout, actions, onBack = { page = KeyboardPage.Letters })
-                    KeyboardPage.Clipboard -> ClipboardPanel(state.clips, actions, onBack = { page = KeyboardPage.Letters })
+                        if (state.syllablePicker)
+                            SyllableGrid(
+                                state.pendingSyllable,
+                                state.enterLabel,
+                                actions,
+                                onPage = { page = it },
+                            )
+                        else
+                            KeyGrid(
+                                page,
+                                state.amharic,
+                                state.shift,
+                                state.enterLabel,
+                                actions,
+                                onPage = { page = it },
+                            )
+                    KeyboardPage.Symbols,
+                    KeyboardPage.MoreSymbols ->
+                        KeyGrid(
+                            page,
+                            state.amharic,
+                            state.shift,
+                            state.enterLabel,
+                            actions,
+                            onPage = { page = it },
+                        )
+                    KeyboardPage.Emoji ->
+                        EmojiPanel(actions, onBack = { page = KeyboardPage.Letters })
+                    KeyboardPage.Menu ->
+                        MenuPanel(
+                            state.amharicLayout,
+                            actions,
+                            onBack = { page = KeyboardPage.Letters },
+                        )
+                    KeyboardPage.Clipboard ->
+                        ClipboardPanel(
+                            state.clips,
+                            actions,
+                            onBack = { page = KeyboardPage.Letters },
+                        )
                 }
             }
         }

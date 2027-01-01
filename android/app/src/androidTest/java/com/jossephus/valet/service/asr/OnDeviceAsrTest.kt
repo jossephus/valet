@@ -14,21 +14,24 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * End-to-end check of the native stack on a device: real models, a real
- * Amharic clip streamed through a live session as fast as possible.
+ * End-to-end check of the native stack on a device: real models, a real Amharic clip streamed
+ * through a live session as fast as possible.
  *
- * Copy 16 kHz mono WAVs (int16 or float32) into the app's files dir first;
- * they're not part of the repo (`run-as` works because debug builds are debuggable):
- *   adb push clip.wav /data/local/tmp/
- *   adb shell "run-as com.jossephus.valet sh -c 'mkdir -p files/asr-test && cat > files/asr-test/clip.wav' < /data/local/tmp/clip.wav"
+ * Copy 16 kHz mono WAVs (int16 or float32) into the app's files dir first; they're not part of the
+ * repo (`run-as` works because debug builds are debuggable): adb push clip.wav /data/local/tmp/ adb
+ * shell "run-as com.jossephus.valet sh -c 'mkdir -p files/asr-test && cat >
+ * files/asr-test/clip.wav' < /data/local/tmp/clip.wav"
  */
 @RunWith(AndroidJUnit4::class)
 class OnDeviceAsrTest {
     @Test
     fun streamsClipsThroughLiveSession() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val clips = File(context.filesDir, "asr-test").listFiles { f -> f.extension == "wav" }
-            ?.sortedBy { it.name }.orEmpty()
+        val clips =
+            File(context.filesDir, "asr-test")
+                .listFiles { f -> f.extension == "wav" }
+                ?.sortedBy { it.name }
+                .orEmpty()
         assumeTrue("no clips pushed to asr-test/", clips.isNotEmpty())
 
         val models = AsrEngine.ensureLoaded(context)
@@ -36,9 +39,14 @@ class OnDeviceAsrTest {
         val empty = mutableListOf<String>()
         for (clip in clips) {
             val pcm = readWav(clip)
-            val (text, computeSeconds) = withContext(AsrEngine.dispatcher) { transcribe(models, pcm) }
+            val (text, computeSeconds) =
+                withContext(AsrEngine.dispatcher) { transcribe(models, pcm) }
             val audioSeconds = pcm.size / 16_000.0
-            Log.i(TAG, "%s: %.1f s audio in %.2f s = %.0fx realtime".format(clip.name, audioSeconds, computeSeconds, audioSeconds / computeSeconds))
+            Log.i(
+                TAG,
+                "%s: %.1f s audio in %.2f s = %.0fx realtime"
+                    .format(clip.name, audioSeconds, computeSeconds, audioSeconds / computeSeconds),
+            )
             Log.i(TAG, "${clip.name} text: $text")
             if (text.isBlank()) empty += clip.name
         }
@@ -50,14 +58,18 @@ class OnDeviceAsrTest {
         val chunk = 16 * (AsrEngine.chunkMs().takeIf { it > 0 } ?: 100)
         val words = mutableListOf<AsrWord>()
         val counts = sortedMapOf<String, Int>()
-        fun absorb(events: List<AsrEvent>) = events.forEach { event ->
-            counts.merge(event::class.simpleName ?: "?", 1, Int::plus)
-            when (event) {
-                is AsrEvent.Commit -> words += event.words
-                is AsrEvent.Replace -> { words.clear(); words += event.words }
-                else -> Unit
+        fun absorb(events: List<AsrEvent>) =
+            events.forEach { event ->
+                counts.merge(event::class.simpleName ?: "?", 1, Int::plus)
+                when (event) {
+                    is AsrEvent.Commit -> words += event.words
+                    is AsrEvent.Replace -> {
+                        words.clear()
+                        words += event.words
+                    }
+                    else -> Unit
+                }
             }
-        }
         val started = System.nanoTime()
         try {
             val buffer = FloatArray(chunk)

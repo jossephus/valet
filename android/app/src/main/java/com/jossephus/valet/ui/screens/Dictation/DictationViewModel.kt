@@ -11,7 +11,10 @@ import com.jossephus.valet.settings.ValetSettings
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
-/** Home, Settings and the model picker: the voice model, its download, and preloading the engine for the keyboard. */
+/**
+ * Home, Settings and the model picker: the voice model, its download, and preloading the engine for
+ * the keyboard.
+ */
 class DictationViewModel(application: Application) : AndroidViewModel(application) {
     val engine: StateFlow<AsrEngine.State> = AsrEngine.state
     val models: StateFlow<DownloadState> = AsrModels.state
@@ -23,7 +26,8 @@ class DictationViewModel(application: Application) : AndroidViewModel(applicatio
             AsrModels.refresh(getApplication())
             // Load as soon as the files are there: now, or when a download finishes.
             AsrModels.state.collect { state ->
-                if (state == DownloadState.Installed) runCatching { AsrEngine.ensureLoaded(getApplication()) }
+                if (state == DownloadState.Installed)
+                    runCatching { AsrEngine.ensureLoaded(getApplication()) }
             }
         }
     }

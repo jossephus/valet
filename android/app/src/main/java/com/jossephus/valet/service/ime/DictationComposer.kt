@@ -20,17 +20,17 @@ interface TextSink {
 }
 
 /**
- * Turns ASR events into editor edits: partial words become composing text
- * (underlined, replaceable), commits become real text, and a finish-time
- * `replace` swaps the session's text for tinypar's paragraphed version, but
- * only if the user hasn't moved or edited around it since.
+ * Turns ASR events into editor edits: partial words become composing text (underlined,
+ * replaceable), commits become real text, and a finish-time `replace` swaps the session's text for
+ * tinypar's paragraphed version, but only if the user hasn't moved or edited around it since.
  */
 class DictationComposer(private val sink: TextSink) {
     private var before: String = ""
     private val committed = StringBuilder()
     private var composing = ""
 
-    val isComposing: Boolean get() = composing.isNotEmpty()
+    val isComposing: Boolean
+        get() = composing.isNotEmpty()
 
     /** Call when recording starts, with the cursor where dictation goes. */
     fun begin() {
@@ -63,9 +63,9 @@ class DictationComposer(private val sink: TextSink) {
     }
 
     /**
-     * Removes what this session typed (the ✕ on the listening pill). Committed
-     * text goes only if it is still right before the cursor, so a user who
-     * moved away or edited around it keeps their text.
+     * Removes what this session typed (the ✕ on the listening pill). Committed text goes only if it
+     * is still right before the cursor, so a user who moved away or edited around it keeps their
+     * text.
      */
     fun discard() {
         if (composing.isNotEmpty()) {
@@ -74,7 +74,8 @@ class DictationComposer(private val sink: TextSink) {
             composing = ""
         }
         val ours = committed.toString()
-        if (ours.isNotEmpty() && sink.textBeforeCursor(ours.length)?.toString() == ours) sink.deleteBeforeCursor(ours.length)
+        if (ours.isNotEmpty() && sink.textBeforeCursor(ours.length)?.toString() == ours)
+            sink.deleteBeforeCursor(ours.length)
         committed.setLength(0)
     }
 

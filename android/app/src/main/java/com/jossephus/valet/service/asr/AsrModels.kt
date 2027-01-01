@@ -1,6 +1,8 @@
 package com.jossephus.valet.service.asr
 
 import android.content.Context
+import androidx.core.content.edit
+import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.security.MessageDigest
@@ -12,15 +14,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import java.io.File
 
 /**
- * Downloads and tracks the picked [VoiceModel], into `filesDir/models`,
- * instead of shipping it in the APK (~44 MB that every update would otherwise
- * re-download).
+ * Downloads and tracks the picked [VoiceModel], into `filesDir/models`, instead of shipping it in
+ * the APK (~44 MB that every update would otherwise re-download).
  *
- * Files from every model share the directory (see [ModelFile]), so switching
- * back to a model already downloaded costs nothing.
+ * Files from every model share the directory (see [ModelFile]), so switching back to a model
+ * already downloaded costs nothing.
  */
 object AsrModels {
     private const val PREFS = "voice"
@@ -37,7 +37,9 @@ object AsrModels {
     /** Either the keyboard or the app can be first to request the saved model. */
     @Synchronized
     private fun selection(context: Context): MutableStateFlow<VoiceModel> {
-        selection?.let { return it }
+        selection?.let {
+            return it
+        }
         val id = prefs(context).getString(KEY_MODEL, null)
         return MutableStateFlow(VoiceModels.byId(id) ?: VoiceModels.DEFAULT).also { selection = it }
     }
@@ -47,14 +49,13 @@ object AsrModels {
     fun selected(context: Context): VoiceModel = selection(context).value
 
     /**
-     * Picks [model] for dictation. A download of the previous pick stops (its
-     * part files stay, so picking it again resumes); [AsrEngine] swaps models
-     * on its next load.
+     * Picks [model] for dictation. A download of the previous pick stops (its part files stay, so
+     * picking it again resumes); [AsrEngine] swaps models on its next load.
      */
     fun select(context: Context, model: VoiceModel) {
         if (selected(context) == model) return
         downloader.reset()
-        prefs(context).edit().putString(KEY_MODEL, model.id).apply()
+        prefs(context).edit { putString(KEY_MODEL, model.id) }
         selection(context).value = model
         scope.launch { refresh(context) }
     }
@@ -75,7 +76,8 @@ object AsrModels {
         return files
     }
 
-    private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private fun prefs(context: Context) =
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 }
 
 class ModelsMissingException(model: VoiceModel) : IOException("${model.title} not downloaded")
@@ -86,9 +88,9 @@ class ChecksumException(name: String) : IOException("$name failed its checksum")
 class Fetched(val body: InputStream, val resumed: Boolean)
 
 /**
- * The on-disk side of [AsrModels]: `<name>.gz.part` while downloading, then
- * `<name>` plus a `<name>.ok` marker once its checksum matched. Separate so
- * resume and checksum handling can be tested without a network.
+ * The on-disk side of [AsrModels]: `<name>.gz.part` while downloading, then `<name>` plus a
+ * `<name>.ok` marker once its checksum matched. Separate so resume and checksum handling can be
+ * tested without a network.
  */
 class ModelFiles(private val dir: File) {
     fun target(name: String) = File(dir, name)
@@ -105,9 +107,9 @@ class ModelFiles(private val dir: File) {
     fun path(file: ModelFile): String = target(file.name).path
 
     /**
-     * Installed means the right size and a marker for this checksum. A file of
-     * the right size without a marker (copied out of an older APK) is hashed
-     * once, so upgrading from a bundled build doesn't download anything.
+     * Installed means the right size and a marker for this checksum. A file of the right size
+     * without a marker (copied out of an older APK) is hashed once, so upgrading from a bundled
+     * build doesn't download anything.
      */
     fun isInstalled(spec: ModelFile): Boolean {
         val file = target(spec.name)
@@ -120,7 +122,11 @@ class ModelFiles(private val dir: File) {
     }
 
     /** Downloads (resuming any part file), unpacks, verifies and installs [spec]. */
-    fun install(spec: ModelFile, fetch: (url: String, from: Long) -> Fetched, onProgress: (Long) -> Unit) {
+    fun install(
+        spec: ModelFile,
+        fetch: (url: String, from: Long) -> Fetched,
+        onProgress: (Long) -> Unit,
+    ) {
         val part = part(spec)
         val have = part.length()
         // A part file at full size only needs unpacking; a request from its end would just fail.

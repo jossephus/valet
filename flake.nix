@@ -39,7 +39,7 @@
         };
       in {
         packages = {
-          inherit (pkgs) android-sdk;
+          inherit (pkgs) android-sdk ktfmt;
         };
 
         devShell = import ./devshell.nix {inherit pkgs;};

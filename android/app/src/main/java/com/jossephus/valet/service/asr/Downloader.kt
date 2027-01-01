@@ -33,9 +33,9 @@ sealed interface DownloadState {
 }
 
 /**
- * Downloads a set of [ModelFile]s into `filesDir/<dirName>` and tracks it as
- * a [DownloadState]: the voice model ([AsrModels]) and the word list
- * (Dictionaries) both use one. Resume and checksums live in [ModelFiles].
+ * Downloads a set of [ModelFile]s into `filesDir/<dirName>` and tracks it as a [DownloadState]: the
+ * voice model ([AsrModels]) and the word list (Dictionaries) both use one. Resume and checksums
+ * live in [ModelFiles].
  */
 class Downloader(private val dirName: String) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -44,7 +44,8 @@ class Downloader(private val dirName: String) {
     private val _state = MutableStateFlow<DownloadState>(DownloadState.Unknown)
     val state: StateFlow<DownloadState> = _state.asStateFlow()
 
-    fun files(context: Context) = ModelFiles(File(context.applicationContext.filesDir, dirName).apply { mkdirs() })
+    fun files(context: Context) =
+        ModelFiles(File(context.applicationContext.filesDir, dirName).apply { mkdirs() })
 
     fun isInstalled(context: Context, files: List<ModelFile>) = files(context).allInstalled(files)
 
@@ -54,37 +55,47 @@ class Downloader(private val dirName: String) {
         if (before is DownloadState.Downloading) return
         val installed = withContext(Dispatchers.IO) { isInstalled(context, files) }
         // A download may have started or finished while we were checking the disk.
-        _state.compareAndSet(before, if (installed) DownloadState.Installed else DownloadState.Missing)
+        _state.compareAndSet(
+            before,
+            if (installed) DownloadState.Installed else DownloadState.Missing,
+        )
     }
 
     /** Starts (or resumes) downloading [wanted] unless that's running or done. */
     fun download(context: Context, wanted: List<ModelFile>) {
         if (job?.isActive == true || _state.value == DownloadState.Installed) return
         val files = files(context)
-        job = scope.launch {
-            val total = wanted.sumOf { it.gzBytes }
-            try {
-                var finished = 0L
-                for (file in wanted) {
-                    if (!files.isInstalled(file)) {
-                        files.install(file, ::httpFetch) { partBytes ->
-                            ensureActive()
-                            _state.value = DownloadState.Downloading(finished + partBytes, total)
+        job =
+            scope.launch {
+                val total = wanted.sumOf { it.gzBytes }
+                try {
+                    var finished = 0L
+                    for (file in wanted) {
+                        if (!files.isInstalled(file)) {
+                            files.install(file, ::httpFetch) { partBytes ->
+                                ensureActive()
+                                _state.value =
+                                    DownloadState.Downloading(finished + partBytes, total)
+                            }
                         }
+                        finished += file.gzBytes
                     }
-                    finished += file.gzBytes
+                    _state.value = DownloadState.Installed
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    val done =
+                        wanted.sumOf { file ->
+                            if (files.isInstalled(file)) file.gzBytes else files.partBytes(file)
+                        }
+                    _state.value = DownloadState.Failed(describe(e), done, total)
                 }
-                _state.value = DownloadState.Installed
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                val done = wanted.sumOf { file -> if (files.isInstalled(file)) file.gzBytes else files.partBytes(file) }
-                _state.value = DownloadState.Failed(describe(e), done, total)
             }
-        }
     }
 
-    /** Stops a running download (its part files stay) and forgets the state, for a new set of files. */
+    /**
+     * Stops a running download (its part files stay) and forgets the state, for a new set of files.
+     */
     fun reset() {
         job?.cancel()
         _state.value = DownloadState.Unknown
@@ -104,18 +115,19 @@ class Downloader(private val dirName: String) {
 }
 
 /**
- * GET [url] from byte [from]. Redirects (Hugging Face and GitHub send files
- * from a CDN) are followed by hand so the Range header survives them.
+ * GET [url] from byte [from]. Redirects (Hugging Face and GitHub send files from a CDN) are
+ * followed by hand so the Range header survives them.
  */
 internal fun httpFetch(url: String, from: Long): Fetched {
     var location = URL(url)
     repeat(MAX_REDIRECTS) {
-        val connection = (location.openConnection() as HttpURLConnection).apply {
-            instanceFollowRedirects = false
-            connectTimeout = TIMEOUT_MS
-            readTimeout = TIMEOUT_MS
-            if (from > 0) setRequestProperty("Range", "bytes=$from-")
-        }
+        val connection =
+            (location.openConnection() as HttpURLConnection).apply {
+                instanceFollowRedirects = false
+                connectTimeout = TIMEOUT_MS
+                readTimeout = TIMEOUT_MS
+                if (from > 0) setRequestProperty("Range", "bytes=$from-")
+            }
         when (val code = connection.responseCode) {
             HttpURLConnection.HTTP_OK -> return Fetched(connection.inputStream, resumed = false)
             HttpURLConnection.HTTP_PARTIAL -> return Fetched(connection.inputStream, resumed = true)

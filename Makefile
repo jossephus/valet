@@ -1,4 +1,4 @@
-.PHONY: build apk app test fmt lint
+.PHONY: build apk app test fmt fmt-check lint
 
 # Rust toolchain: the Nix devshell provides cargo via rustup. Outside it, point
 # RUST_TOOLCHAIN at a toolchain dir (e.g. ~/.rustup/toolchains/1.98.1-aarch64-apple-darwin).
@@ -7,7 +7,7 @@ export PATH := $(RUST_TOOLCHAIN)/bin:$(PATH)
 export RUSTC := $(RUST_TOOLCHAIN)/bin/rustc
 endif
 
-KT_SRC := android/app/src
+KT_FILES := $(shell git ls-files --cached --others --exclude-standard -- 'android/app/src/*.kt' 'android/*.gradle.kts')
 
 build:
 	cd native && zig build -Doptimize=ReleaseFast -Dandroid-ndk="$${ANDROID_NDK_HOME:-$$ANDROID_NDK_ROOT}" jni
@@ -23,8 +23,11 @@ test:
 	cd android && ./gradlew testDebugUnitTest
 
 fmt:
-	ktfmt --kotlinlang-style $(shell find $(KT_SRC) -name '*.kt')
+	ktfmt --kotlinlang-style $(KT_FILES)
 	cd native && zig build fmt
 
-lint:
-	ktlint --editorconfig=android/.editorconfig "android/app/src/**/*.kt" "android/**/*.gradle.kts"
+fmt-check:
+	ktfmt --kotlinlang-style --dry-run --set-exit-if-changed $(KT_FILES)
+
+lint: fmt-check
+	cd android && ./gradlew lintDebug
