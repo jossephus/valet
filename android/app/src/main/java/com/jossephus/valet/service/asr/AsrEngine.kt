@@ -6,7 +6,6 @@ import android.os.SystemClock
 import android.util.Log
 import java.io.File
 import java.util.concurrent.Executors
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -27,7 +26,7 @@ object AsrEngine {
 
         /** The model files aren't downloaded yet; see [AsrModels]. */
         data object NeedsModel : State
-        data class Ready(val loadMillis: Long, val threads: Int, val chunkMs: Int) : State
+        data object Ready : State
         data class Failed(val message: String) : State
     }
 
@@ -74,7 +73,7 @@ object AsrEngine {
                 chunkMs = NativeAsrBridge.nativeChunkMs(models)
                 val elapsed = SystemClock.elapsedRealtime() - started
                 Log.i(TAG, "tinyasr v${NativeAsrBridge.nativeVersion()} loaded in $elapsed ms, $threads threads")
-                _state.value = State.Ready(elapsed, threads, chunkMs)
+                _state.value = State.Ready
                 models
             } catch (e: ModelsMissingException) {
                 _state.value = State.NeedsModel
@@ -85,26 +84,6 @@ object AsrEngine {
                 throw e
             }
         }
-
-    // Main thread only. The keyboard and the test screen share one mic and one
-    // ASR thread, so a new dictation ends the previous one (which finishes
-    // within a chunk and reports onFinished to its owner) instead of queueing
-    // forever behind it.
-    private var active: Dictation? = null
-
-    /** Starts recording + recognition, stopping any dictation already running. */
-    fun startDictation(
-        context: Context,
-        scope: CoroutineScope,
-        options: DictationOptions,
-        listener: DictationListener,
-    ): Dictation {
-        active?.stop()
-        return Dictation(context.applicationContext, options, listener).also {
-            active = it
-            it.launchIn(scope)
-        }
-    }
 
     internal fun chunkMs(): Int = chunkMs
 

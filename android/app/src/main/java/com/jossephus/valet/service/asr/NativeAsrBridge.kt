@@ -27,15 +27,7 @@ internal object NativeAsrBridge {
     external fun nativeChunkMs(models: Long): Int
 
     @Throws(IOException::class)
-    external fun nativeSessionNew(models: Long, lang: String, beam: Int, lowCpu: Boolean): Long
-
-    external fun nativeSessionSetContext(
-        session: Long,
-        title: String?,
-        description: String?,
-        caption: String?,
-        score: Float,
-    )
+    external fun nativeSessionNew(models: Long, lang: String): Long
 
     external fun nativeSessionPush(session: Long, pcm: FloatArray, count: Int): ByteArray?
 

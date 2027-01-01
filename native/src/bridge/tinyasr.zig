@@ -26,11 +26,4 @@ pub extern fn tinyasr_session_new(
 ) ?*Session;
 pub extern fn tinyasr_session_push(s: ?*Session, pcm: [*]const f32, n: usize) ?[*:0]const u8;
 pub extern fn tinyasr_session_finish(s: ?*Session) ?[*:0]const u8;
-pub extern fn tinyasr_session_set_context(
-    s: ?*Session,
-    title: ?[*:0]const u8,
-    description: ?[*:0]const u8,
-    caption: ?[*:0]const u8,
-    score: f32,
-) void;
 pub extern fn tinyasr_session_free(s: ?*Session) void;
