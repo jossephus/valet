@@ -46,7 +46,7 @@ class OnDeviceAsrTest {
     }
 
     private fun transcribe(models: Long, pcm: FloatArray): Pair<String, Double> {
-        val session = NativeAsrBridge.nativeSessionNew(models, "am", 0, false)
+        val session = NativeAsrBridge.nativeSessionNew(models, "am")
         val chunk = 16 * (AsrEngine.chunkMs().takeIf { it > 0 } ?: 100)
         val words = mutableListOf<AsrWord>()
         val counts = sortedMapOf<String, Int>()

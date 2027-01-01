@@ -45,11 +45,7 @@ import com.jossephus.valet.settings.Settings
 import com.jossephus.valet.settings.ValetSettings
 import com.jossephus.valet.ui.keyboard.KeyFeedback
 import com.jossephus.valet.service.asr.AsrEngine
-import com.jossephus.valet.service.asr.AsrEvent
 import com.jossephus.valet.service.asr.Dictation
-import com.jossephus.valet.service.asr.DictationListener
-import com.jossephus.valet.service.asr.DictationOptions
-import com.jossephus.valet.service.asr.DictationStats
 import com.jossephus.valet.ui.keyboard.AmharicLayout
 import com.jossephus.valet.ui.keyboard.KeyboardActions
 import com.jossephus.valet.ui.keyboard.KeyboardLanguage
@@ -518,29 +514,16 @@ class ValetInputMethodService :
         finishAmharicComposing()
         discarding = false
         composer.begin()
-        uiState = uiState.copy(listening = true, stopping = false, status = engineStatus ?: "Listening…")
-        // Off until the press turns out to be a tap; see onTalkRelease.
-        val options = DictationOptions(stopOnEndOfUtterance = false)
-        dictation = AsrEngine.startDictation(this, scope, options, object : DictationListener {
-            override fun onStarted() {
-                uiState = uiState.copy(status = "ያዳምጣል… / Listening…")
-            }
-
-            override fun onEvents(events: List<AsrEvent>, stats: DictationStats) {
-                if (discarding) return
-                composer.apply(events)
-                if (!uiState.stopping) {
-                    uiState = uiState.copy(status = "Listening… %.0f× realtime".format(stats.speedup))
-                }
-            }
-
-            override fun onFinished(error: String?) {
+        uiState = uiState.copy(listening = true, stopping = false)
+        dictation = Dictation(
+            onEvents = { events -> if (!discarding) composer.apply(events) },
+            onFinished = { error ->
                 if (discarding) composer.discard() else composer.end()
                 discarding = false
                 dictation = null
                 uiState = uiState.copy(listening = false, stopping = false, status = error ?: engineStatus)
-            }
-        })
+            },
+        ).also { it.start(applicationContext, scope) }
     }
 
     /** Shift on at the start of a sentence, when the field asks for it. Caps lock is left alone. */

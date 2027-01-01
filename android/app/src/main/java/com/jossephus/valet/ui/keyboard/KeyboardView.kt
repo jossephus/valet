@@ -69,7 +69,7 @@ import kotlinx.coroutines.delay
 data class KeyboardUiState(
     val listening: Boolean = false,
     val stopping: Boolean = false,
-    /** One-line status: model loading, errors, permission hints, live speed. */
+    /** One-line status: model loading, errors, permission hints. */
     val status: String? = null,
     val enterLabel: String = "↵",
     val shift: ShiftState = ShiftState.Off,

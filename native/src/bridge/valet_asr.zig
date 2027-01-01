@@ -99,8 +99,6 @@ export fn Java_com_jossephus_valet_service_asr_NativeAsrBridge_nativeSessionNew(
     thiz: c.jobject,
     models: c.jlong,
     lang: c.jstring,
-    beam: c.jint,
-    low_cpu: c.jboolean,
 ) callconv(.c) c.jlong {
     _ = thiz;
     const m = modelsPtr(models) orelse return throwIo(env, "models not loaded");
@@ -112,31 +110,12 @@ export fn Java_com_jossephus_valet_service_asr_NativeAsrBridge_nativeSessionNew(
         m,
         lang_z.ptr,
         &monotonicSeconds,
-        @intCast(@max(beam, 0)),
-        @intFromBool(low_cpu != c.JNI_FALSE),
+        0, // Use tinyasr's default beam width.
+        0, // Full CPU mode.
         &err,
         err.len,
     ) orelse return throwIo(env, errText(&err));
     return @intCast(@intFromPtr(session));
-}
-
-export fn Java_com_jossephus_valet_service_asr_NativeAsrBridge_nativeSessionSetContext(
-    env: *c.JNIEnv,
-    thiz: c.jobject,
-    session: c.jlong,
-    title: c.jstring,
-    description: c.jstring,
-    caption: c.jstring,
-    score: c.jfloat,
-) callconv(.c) void {
-    _ = thiz;
-    const title_z = dupJavaString(env, title);
-    defer if (title_z) |s| allocator.free(s);
-    const description_z = dupJavaString(env, description);
-    defer if (description_z) |s| allocator.free(s);
-    const caption_z = dupJavaString(env, caption);
-    defer if (caption_z) |s| allocator.free(s);
-    asr.tinyasr_session_set_context(sessionPtr(session), optPtr(title_z), optPtr(description_z), optPtr(caption_z), score);
 }
 
 /// Feeds `count` samples of 16 kHz mono float PCM; returns the event JSON.
@@ -200,10 +179,6 @@ fn jsonBytes(env: *c.JNIEnv, json: ?[*:0]const u8) c.jbyteArray {
 fn errText(err: []const u8) []const u8 {
     const len = std.mem.indexOfScalar(u8, err, 0) orelse err.len;
     return if (len == 0) "unknown tinyasr error" else err[0..len];
-}
-
-fn optPtr(text: ?[:0]u8) ?[*:0]const u8 {
-    return if (text) |t| t.ptr else null;
 }
 
 fn dupJavaString(env: *c.JNIEnv, value: c.jstring) ?[:0]u8 {

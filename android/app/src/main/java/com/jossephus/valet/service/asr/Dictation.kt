@@ -7,44 +7,10 @@ import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.os.Handler
 import android.os.Looper
-import android.os.SystemClock
 import android.util.Log
-import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-
-data class DictationOptions(
-    /** Recognizer language; null means the loaded model's own. */
-    val language: String? = null,
-    /** Beam width of the full-context passes; 0 = tinyasr's default (4). */
-    val beam: Int = 0,
-    val lowCpu: Boolean = false,
-    /** Stop by itself when the end-of-turn head says the sentence ended. */
-    val stopOnEndOfUtterance: Boolean = true,
-    /** Context biasing text (e.g. the app or field the user is typing into). */
-    val contextTitle: String? = null,
-)
-
-data class DictationStats(
-    val audioSeconds: Double,
-    val computeSeconds: Double,
-    val lastPushMillis: Double,
-) {
-    /** How many times faster than realtime recognition is running. */
-    val speedup: Double get() = if (computeSeconds > 0) audioSeconds / computeSeconds else 0.0
-}
-
-/** Callbacks, always delivered on the main thread. */
-interface DictationListener {
-    fun onStarted() {}
-
-    fun onEvents(events: List<AsrEvent>, stats: DictationStats) {}
-
-    /** Recording ended; the final events have been delivered. [error] is null on success. */
-    fun onFinished(error: String?) {}
-}
 
 /**
  * One recording: reads 16 kHz float PCM from the mic and streams it into a
@@ -52,30 +18,22 @@ interface DictationListener {
  * realtime, so a blocking read followed by a push keeps up; AudioRecord's
  * multi-second buffer absorbs the occasional slow full-context re-decode.
  */
-class Dictation internal constructor(
-    private val context: Context,
-    private val options: DictationOptions,
-    private val listener: DictationListener,
+internal class Dictation(
+    private val onEvents: (List<AsrEvent>) -> Unit,
+    private val onFinished: (String?) -> Unit,
 ) {
-    private val stopRequested = AtomicBoolean(false)
+    @Volatile private var stopRequested = false
     private val main = Handler(Looper.getMainLooper())
-    private var job: Job? = null
+    // The keyboard enables auto-stop only after distinguishing a tap from a hold.
+    @Volatile var stopOnEndOfUtterance = false
 
-    val isStopping: Boolean get() = stopRequested.get()
-
-    /**
-     * Starts as [DictationOptions.stopOnEndOfUtterance]; the keyboard turns it on
-     * mid-recording when a press on the logo turns out to be a tap, not a hold.
-     */
-    @Volatile var stopOnEndOfUtterance: Boolean = options.stopOnEndOfUtterance
-
-    /** Asks the recording to end; final events and [DictationListener.onFinished] follow. */
+    /** Final events precede [onFinished] on the main thread. */
     fun stop() {
-        stopRequested.set(true)
+        stopRequested = true
     }
 
-    internal fun launchIn(scope: CoroutineScope) {
-        job = scope.launch(AsrEngine.dispatcher) {
+    fun start(context: Context, scope: CoroutineScope) {
+        scope.launch(AsrEngine.dispatcher) {
             val error =
                 try {
                     run(AsrEngine.ensureLoaded(context))
@@ -84,17 +42,14 @@ class Dictation internal constructor(
                     Log.e(TAG, "dictation failed", e)
                     e.message ?: e.toString()
                 }
-            main.post { listener.onFinished(error) }
+            main.post { onFinished(error) }
         }
     }
 
     @SuppressLint("MissingPermission") // Callers check RECORD_AUDIO; a SecurityException is reported.
     private suspend fun CoroutineScope.run(models: Long) {
-        val session = NativeAsrBridge.nativeSessionNew(models, options.language ?: AsrEngine.language(), options.beam, options.lowCpu)
+        val session = NativeAsrBridge.nativeSessionNew(models, AsrEngine.language())
         try {
-            if (options.contextTitle != null) {
-                NativeAsrBridge.nativeSessionSetContext(session, options.contextTitle, null, null, 0f)
-            }
             val chunkSamples = SAMPLE_RATE * (AsrEngine.chunkMs().takeIf { it > 0 } ?: 100) / 1000
             val record = openRecorder(chunkSamples)
             try {
@@ -102,41 +57,29 @@ class Dictation internal constructor(
                 if (record.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
                     throw IllegalStateException("microphone is busy")
                 }
-                main.post { listener.onStarted() }
                 stream(session, record, chunkSamples)
             } finally {
                 record.stop()
                 record.release()
             }
-            deliver(AsrEvents.parse(NativeAsrBridge.nativeSessionFinish(session)), stats)
+            deliver(AsrEvents.parse(NativeAsrBridge.nativeSessionFinish(session)))
         } finally {
             NativeAsrBridge.nativeSessionFree(session)
         }
     }
 
-    private var stats = DictationStats(0.0, 0.0, 0.0)
-
     private fun CoroutineScope.stream(session: Long, record: AudioRecord, chunkSamples: Int) {
         val buffer = FloatArray(chunkSamples)
-        var audio = 0.0
-        var compute = 0.0
-        while (isActive && !stopRequested.get()) {
+        while (isActive && !stopRequested) {
             val read = record.read(buffer, 0, buffer.size, AudioRecord.READ_BLOCKING)
             if (read < 0) throw IllegalStateException("AudioRecord.read failed: $read")
             if (read == 0) continue
-            val started = SystemClock.elapsedRealtimeNanos()
-            val json = NativeAsrBridge.nativeSessionPush(session, buffer, read)
-            val pushSeconds = (SystemClock.elapsedRealtimeNanos() - started) / 1e9
-            audio += read.toDouble() / SAMPLE_RATE
-            compute += pushSeconds
-            stats = DictationStats(audio, compute, pushSeconds * 1000)
-            val events = AsrEvents.parse(json)
-            // Deliver every chunk (~3/s), events or not, so live stats keep moving in silence.
-            deliver(events, stats)
+            val events = AsrEvents.parse(NativeAsrBridge.nativeSessionPush(session, buffer, read))
+            deliver(events)
             if (stopOnEndOfUtterance &&
                 events.any { it is AsrEvent.EndOfUtterance && it.sentenceEnded }
             ) {
-                stopRequested.set(true)
+                break
             }
         }
     }
@@ -154,8 +97,8 @@ class Dictation internal constructor(
         return record
     }
 
-    private fun deliver(events: List<AsrEvent>, stats: DictationStats) {
-        main.post { listener.onEvents(events, stats) }
+    private fun deliver(events: List<AsrEvent>) {
+        if (events.isNotEmpty()) main.post { onEvents(events) }
     }
 
     private companion object {
