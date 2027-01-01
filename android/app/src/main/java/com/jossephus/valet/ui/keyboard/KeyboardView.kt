@@ -15,7 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
-import com.jossephus.valet.service.ime.Clip
+import com.jossephus.valet.clipboard.Clip
 import com.jossephus.valet.settings.AmharicLayout
 import com.jossephus.valet.settings.KeyboardLanguage
 import com.jossephus.valet.ui.theme.ValetTheme

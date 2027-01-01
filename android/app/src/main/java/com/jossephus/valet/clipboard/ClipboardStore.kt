@@ -1,4 +1,4 @@
-package com.jossephus.valet.service.ime
+package com.jossephus.valet.clipboard
 
 import android.content.Context
 import androidx.core.content.edit

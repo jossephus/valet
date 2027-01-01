@@ -1,4 +1,4 @@
-package com.jossephus.valet.service.ime
+package com.jossephus.valet.clipboard
 
 /** One copied text. [at] is when it was (last) copied, in epoch millis. */
 data class Clip(val text: String, val at: Long, val pinned: Boolean = false)

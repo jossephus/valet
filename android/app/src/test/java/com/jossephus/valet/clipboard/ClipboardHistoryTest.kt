@@ -1,4 +1,4 @@
-package com.jossephus.valet.service.ime
+package com.jossephus.valet.clipboard
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull

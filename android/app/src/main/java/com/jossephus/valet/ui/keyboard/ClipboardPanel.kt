@@ -32,7 +32,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.jossephus.valet.service.ime.Clip
+import com.jossephus.valet.clipboard.Clip
 import com.jossephus.valet.ui.theme.ValetTheme
 
 /**

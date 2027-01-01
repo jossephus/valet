@@ -34,6 +34,7 @@ import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.jossephus.valet.MainActivity
+import com.jossephus.valet.clipboard.KeyboardClipboard
 import com.jossephus.valet.service.asr.AsrEngine
 import com.jossephus.valet.service.asr.Dictation
 import com.jossephus.valet.settings.AmharicLayout
