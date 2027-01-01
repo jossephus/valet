@@ -103,10 +103,11 @@ Inspired by [TigerStyle](https://github.com/tigerbeetle/tigerbeetle/blob/main/do
   only exports `Java_*`.
 - tinyasr is a lazy source archive in `native/build.zig.zon`. `native/build/tinyasr.zig`
   runs Cargo with `--frozen` on upstream's manifest and links the staticlib into the JNI
-  library. `native/rust-toolchain.toml` pins Rust. To bump, run `sh ../tools/tinyasr/package.sh
-  <full-upstream-sha>` from `native/`, publish the resulting tarball as a GitHub prerelease
-  asset (tag = filename without `.tar.gz`, `--latest=false`), then update the SHA comment,
-  URL and printed Zig hash. Only upload the archive to the release; don't commit it.
+  library. `native/rust-toolchain.toml` pins Rust. To bump, run `zig build package-tinyasr --
+  <full-upstream-sha>` from `native/` (needs git and the pinned cargo on PATH), publish the
+  resulting tarball as a GitHub prerelease asset (tag = filename without `.tar.gz`,
+  `--latest=false`), then update the SHA comment, URL and printed Zig hash. Only upload the
+  archive to the release; don't commit it.
 - `native/src/bridge/tinyasr.zig`: hand-written externs for tinyasr's C API. When bumping the
   tinyasr rev, diff its `include/tinyasr.h` and update these plus `api_version`.
 - Voice models are not in the APK: the app downloads the picked one on first use. The catalog is

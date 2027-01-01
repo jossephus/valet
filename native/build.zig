@@ -169,7 +169,7 @@ fn buildNativeLibrary(
 
 /// The Amharic word list builder runs on the host, not Android, and never needs the NDK. It is
 /// always optimized: a debug build takes minutes over the 222 MB corpus.
-fn addDictionarySteps(b: *std.Build) void {
+fn addDictionarySteps(b: *std.Build, test_step: *std.Build.Step) void {
     const module = b.createModule(.{
         .root_source_file = b.path("tools/dictionary.zig"),
         .target = b.graph.host,
@@ -182,7 +182,29 @@ fn addDictionarySteps(b: *std.Build) void {
         .dependOn(&run.step);
 
     const tests = b.addTest(.{ .root_module = module });
-    b.step("test", "Run host-side tool tests").dependOn(&b.addRunArtifact(tests).step);
+    test_step.dependOn(&b.addRunArtifact(tests).step);
+}
+
+/// Maintainer-only: packages an upstream tinyasr commit for build.zig.zon (see the tool's docs).
+/// Runs git and cargo, so it is never cached.
+fn addTinyAsrPackageStep(b: *std.Build, test_step: *std.Build.Step) void {
+    const module = b.createModule(.{
+        .root_source_file = b.path("tools/package_tinyasr.zig"),
+        .target = b.graph.host,
+        .optimize = .debug,
+    });
+    const exe = b.addExecutable(.{ .name = "package-tinyasr", .root_module = module });
+    const run = b.addRunArtifact(exe);
+    // rustup finds native/rust-toolchain.toml from here, and the archive lands here.
+    run.setCwd(b.path("."));
+    run.addArg(b.graph.zig_exe);
+    run.addPassthruArgs();
+    run.has_side_effects = true;
+    b.step("package-tinyasr", "Package a tinyasr commit for build.zig.zon: -- <full upstream SHA>")
+        .dependOn(&run.step);
+
+    const tests = b.addTest(.{ .root_module = module });
+    test_step.dependOn(&b.addRunArtifact(tests).step);
 }
 
 pub fn build(b: *std.Build) void {
@@ -215,7 +237,9 @@ pub fn build(b: *std.Build) void {
         jni_step.dependOn(native_step);
     }
 
-    addDictionarySteps(b);
+    const test_step = b.step("test", "Run host-side tool tests");
+    addDictionarySteps(b, test_step);
+    addTinyAsrPackageStep(b, test_step);
 
     const fmt_check = b.addFmt(.{ .paths = &.{ b.path("src"), b.path("build"), b.path("tools"), b.path("build.zig"), b.path("build.zig.zon") } });
     const fmt_step = b.step("fmt", "Format Zig files");
