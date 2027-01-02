@@ -45,12 +45,20 @@ data class KeyboardUiState(
     val freshClip: Clip? = null,
     /** Word suggestions, as the bar's slots (best in the middle); empty hides the bar. */
     val suggestions: List<String> = emptyList(),
+    /** What the focused field accepts; digit-only fields open on the number pad. */
+    val fieldKind: FieldKind = FieldKind.Text,
+    /** Bumped for every newly focused field, so the keyboard reopens on that field's home page. */
+    val fieldSession: Int = 0,
 ) {
     val amharic: Boolean
         get() = language == KeyboardLanguage.Amharic
 
     val syllablePicker: Boolean
         get() = amharic && amharicLayout == AmharicLayout.Syllables
+
+    /** Where the keyboard opens, and where ?123 leads in a digit-only field. */
+    val homePage: KeyboardPage
+        get() = if (fieldKind == FieldKind.Text) KeyboardPage.Letters else KeyboardPage.Numbers
 }
 
 interface KeyboardActions {
@@ -112,7 +120,13 @@ interface KeyboardActions {
 fun KeyboardView(state: KeyboardUiState, bottomInsetPx: Int, actions: KeyboardActions) {
     val colors = ValetTheme.colors
     val bottomInset = with(LocalDensity.current) { bottomInsetPx.toDp() }
-    var page by remember(state.clipboardEnabled) { mutableStateOf(KeyboardPage.Letters) }
+    var page by
+        remember(state.clipboardEnabled, state.fieldSession) { mutableStateOf(state.homePage) }
+    // In a digit-only field ?123 goes back to the pad rather than to the symbols.
+    val onPage: (KeyboardPage) -> Unit = {
+        val toPad = it == KeyboardPage.Symbols && page == KeyboardPage.Letters
+        page = if (toPad && state.fieldKind != FieldKind.Text) KeyboardPage.Numbers else it
+    }
     CompositionLocalProvider(LocalKeyFeedback provides state.feedback) {
         Column(
             modifier =
@@ -125,13 +139,12 @@ fun KeyboardView(state: KeyboardUiState, bottomInsetPx: Int, actions: KeyboardAc
                 state = state,
                 menuOpen = page == KeyboardPage.Menu,
                 onMenu = {
-                    page =
-                        if (page == KeyboardPage.Menu) KeyboardPage.Letters else KeyboardPage.Menu
+                    page = if (page == KeyboardPage.Menu) state.homePage else KeyboardPage.Menu
                 },
                 clipboardOpen = page == KeyboardPage.Clipboard,
                 onClipboard = {
                     page =
-                        if (page == KeyboardPage.Clipboard) KeyboardPage.Letters
+                        if (page == KeyboardPage.Clipboard) state.homePage
                         else KeyboardPage.Clipboard
                 },
                 actions = actions,
@@ -148,7 +161,7 @@ fun KeyboardView(state: KeyboardUiState, bottomInsetPx: Int, actions: KeyboardAc
                                 state.pendingSyllable,
                                 state.enterLabel,
                                 actions,
-                                onPage = { page = it },
+                                onPage = onPage,
                             )
                         else
                             KeyGrid(
@@ -157,7 +170,7 @@ fun KeyboardView(state: KeyboardUiState, bottomInsetPx: Int, actions: KeyboardAc
                                 state.shift,
                                 state.enterLabel,
                                 actions,
-                                onPage = { page = it },
+                                onPage = onPage,
                             )
                     KeyboardPage.Symbols,
                     KeyboardPage.MoreSymbols ->
@@ -167,22 +180,16 @@ fun KeyboardView(state: KeyboardUiState, bottomInsetPx: Int, actions: KeyboardAc
                             state.shift,
                             state.enterLabel,
                             actions,
-                            onPage = { page = it },
+                            onPage = onPage,
                         )
+                    KeyboardPage.Numbers ->
+                        NumberPad(state.fieldKind, state.amharic, state.enterLabel, actions, onPage)
                     KeyboardPage.Emoji ->
                         EmojiPanel(actions, onBack = { page = KeyboardPage.Letters })
                     KeyboardPage.Menu ->
-                        MenuPanel(
-                            state.amharicLayout,
-                            actions,
-                            onBack = { page = KeyboardPage.Letters },
-                        )
+                        MenuPanel(state.amharicLayout, actions, onBack = { page = state.homePage })
                     KeyboardPage.Clipboard ->
-                        ClipboardPanel(
-                            state.clips,
-                            actions,
-                            onBack = { page = KeyboardPage.Letters },
-                        )
+                        ClipboardPanel(state.clips, actions, onBack = { page = state.homePage })
                 }
             }
         }

@@ -215,7 +215,7 @@ private fun ColumnScope.BottomRow(
 
 /** A row that takes an equal share of its page's height. */
 @Composable
-private fun ColumnScope.KeyRow(content: @Composable RowScope.() -> Unit) {
+internal fun ColumnScope.KeyRow(content: @Composable RowScope.() -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth().weight(1f),
         horizontalArrangement = Arrangement.spacedBy(KeyGap),
