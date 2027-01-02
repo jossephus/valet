@@ -127,7 +127,11 @@ private fun engineLine(state: AsrEngine.State, models: DownloadState, model: Voi
         // The engine only learns the files are missing when asked to load, so ask the download
         // state first.
         models is DownloadState.Downloading -> "Typing works now · voice is downloading"
-        state is AsrEngine.State.Ready -> "${model.languageName} model ready · works offline"
+        // Ready can still mean the previous pick: the engine swaps models on its next load, so a
+        // newly picked model that isn't downloaded yet isn't the one that's ready.
+        state is AsrEngine.State.Ready &&
+            (models == DownloadState.Installed || models == DownloadState.Unknown) ->
+            "${model.languageName} model ready · works offline"
         state is AsrEngine.State.Failed -> "Model failed: ${state.message}"
         state == AsrEngine.State.Loading -> "Loading ${model.languageName} model…"
         models == DownloadState.Installed || models == DownloadState.Unknown ->

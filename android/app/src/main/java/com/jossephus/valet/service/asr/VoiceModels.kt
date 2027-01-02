@@ -84,7 +84,23 @@ object VoiceModels {
             para = TINYASR_PARA,
         )
 
-    val ALL: List<VoiceModel> = listOf(TINYASR_AMHARIC)
+    val TINYASR_ARABIC =
+        TinyAsrModel(
+            id = "tinyasr-ar",
+            languageName = "Arabic",
+            language = "ar",
+            asr =
+                tinyasrFile(
+                    "ar.tzf",
+                    "9d7104277ee5cb5e6e2b66ad135ea1eea841ea43b1eb4108227e1ad47bcfaf41",
+                    47_732_701,
+                    31_288_180,
+                ),
+            vad = TINYASR_VAD,
+            para = TINYASR_PARA,
+        )
+
+    val ALL: List<VoiceModel> = listOf(TINYASR_AMHARIC, TINYASR_ARABIC)
     val DEFAULT: VoiceModel = TINYASR_AMHARIC
 
     /** "Change" and the radio buttons only show once there's more than one to pick from. */
