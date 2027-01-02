@@ -41,6 +41,7 @@ import com.jossephus.valet.service.asr.Dictation
 import com.jossephus.valet.settings.AmharicLayout
 import com.jossephus.valet.settings.KeyboardLanguage
 import com.jossephus.valet.settings.ValetSettings
+import com.jossephus.valet.ui.keyboard.FieldKind
 import com.jossephus.valet.ui.keyboard.KeyFeedback
 import com.jossephus.valet.ui.keyboard.KeyboardActions
 import com.jossephus.valet.ui.keyboard.KeyboardUiState
@@ -199,15 +200,19 @@ class ValetInputMethodService :
         startField =
             scope.launch {
                 preferences.join()
-                applyFieldSettings(info)
+                applyFieldSettings(info, restarting)
             }
         // Warm the model while the user decides what to say.
         scope.launch { runCatching { AsrEngine.ensureLoaded(this@ValetInputMethodService) } }
     }
 
-    private fun applyFieldSettings(info: EditorInfo) {
+    private fun applyFieldSettings(info: EditorInfo, restarting: Boolean) {
         uiState =
             uiState.copy(
+                fieldKind = FieldKind.of(info.inputType),
+                // A restart is the same field (the app reset its text, say): keep the page the
+                // user is on.
+                fieldSession = if (restarting) uiState.fieldSession else uiState.fieldSession + 1,
                 language = settings.language,
                 enterLabel = info.enterLabel(),
                 shift = ShiftState.Off,

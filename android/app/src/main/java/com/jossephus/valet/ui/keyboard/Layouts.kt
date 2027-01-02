@@ -6,6 +6,8 @@ data class CharKey(val label: String, val hint: String? = null)
 enum class KeyboardPage {
     Letters,
     Symbols,
+    /** The number pad, where digit-only fields open. */
+    Numbers,
     MoreSymbols,
     Emoji,
     Menu,
@@ -39,6 +41,29 @@ internal object Layouts {
             "£¢€¥^°={}\\".map { CharKey(it.toString()) },
             "%©®™✓[]".map { CharKey(it.toString()) },
         )
+
+    val digits: List<List<CharKey>> =
+        listOf("123", "456", "789").map { row -> row.map { CharKey(it.toString()) } }
+
+    /**
+     * The number pad's keys either side of 0, or null where the field would reject the character. A
+     * phone's , and ; (pause and wait in a dial string) sit behind long-press on * and #.
+     */
+    fun numberPadSides(field: FieldKind): Pair<CharKey?, CharKey?> =
+        when (field) {
+            is FieldKind.Number ->
+                Pair(
+                    if (field.signed) CharKey("-") else null,
+                    if (field.decimal) CharKey(".") else null,
+                )
+            FieldKind.Phone -> Pair(CharKey("*", ","), CharKey("#", ";"))
+            FieldKind.DateTime -> Pair(CharKey("/", "-"), CharKey(":", "."))
+            FieldKind.Text -> Pair(null, null)
+        }
+
+    /** 0, with + on long-press for phone numbers, as on a dialer. */
+    fun zero(field: FieldKind): CharKey =
+        if (field == FieldKind.Phone) CharKey("0", "+") else CharKey("0")
 
     /** Ge'ez punctuation replacing the least-used symbols when typing Amharic. */
     val geezSymbols: List<CharKey> = "፡፤፥፦፧፨".map { CharKey(it.toString()) }

@@ -124,7 +124,9 @@ internal fun TopBar(
                         .padding(horizontal = 8.dp, vertical = 6.dp),
             )
         }
-        TalkLogo(state.recording, actions)
+        // Dictation types Amharic words, which a digit-only field would reject.
+        if (state.fieldKind == FieldKind.Text || state.recording != Recording.Idle)
+            TalkLogo(state.recording, actions)
     }
 }
 
