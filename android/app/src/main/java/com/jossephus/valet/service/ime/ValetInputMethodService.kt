@@ -37,6 +37,7 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.jossephus.valet.MainActivity
 import com.jossephus.valet.clipboard.KeyboardClipboard
 import com.jossephus.valet.service.asr.AsrEngine
+import com.jossephus.valet.service.asr.AsrModels
 import com.jossephus.valet.service.asr.Dictation
 import com.jossephus.valet.settings.AmharicLayout
 import com.jossephus.valet.settings.KeyboardLanguage
@@ -120,7 +121,8 @@ class ValetInputMethodService :
             AsrEngine.state.collectLatest { state ->
                 engineStatus =
                     when (state) {
-                        AsrEngine.State.Loading -> "Loading Amharic model…"
+                        AsrEngine.State.Loading ->
+                            "Loading ${AsrModels.selected(this@ValetInputMethodService).languageName} model…"
                         AsrEngine.State.NeedsModel -> "Voice needs a one-time download"
                         is AsrEngine.State.Failed -> "Model error: ${state.message}"
                         else -> null
